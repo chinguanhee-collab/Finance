@@ -122,7 +122,6 @@ export function RecentLogs({
         <div className="divide-y divide-stone-100">
           {filtered.map((entry) => {
             const meta = getCategoryMeta(entry.category);
-            const isLastRow = entry.row === state.lastFilledRow;
             const isEditingThis = editing?.row === entry.row;
             const isBusy = busyRow === entry.row;
 
@@ -258,38 +257,37 @@ export function RecentLogs({
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
 
-                    {isLastRow &&
-                      (confirmDeleteRow === entry.row ? (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => {
-                              onDeleteLastEntry(entry.row);
-                              setConfirmDeleteRow(null);
-                            }}
-                            className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                          >
-                            Delete
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteRow(null)}
-                            className="rounded-lg p-1 text-zinc-400 hover:text-zinc-700"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ) : (
+                    {confirmDeleteRow === entry.row ? (
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteRow(entry.row)}
-                          title={`Undo Row ${entry.row}`}
-                          className="rounded-lg p-1.5 text-zinc-300 transition group-hover:text-zinc-500 hover:bg-rose-50 hover:text-rose-600"
+                          disabled={isBusy}
+                          onClick={() => {
+                            onDeleteLastEntry(entry.row);
+                            setConfirmDeleteRow(null);
+                          }}
+                          className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteRow(null)}
+                          className="rounded-lg p-1 text-zinc-400 hover:text-zinc-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteRow(entry.row)}
+                        title={`Delete Row ${entry.row}`}
+                        className="rounded-lg p-1.5 text-zinc-300 transition group-hover:text-zinc-500 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

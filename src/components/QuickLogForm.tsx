@@ -113,6 +113,8 @@ export function QuickLogForm({ state, submitting, onSubmit }: QuickLogFormProps)
   };
 
   const nextRow = state.nextRow;
+  const latestDate = state.recentEntries[0]?.date || '';
+  const isBackdated = Boolean(latestDate && date && date < latestDate);
 
   return (
     <section className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs sm:p-6">
@@ -387,13 +389,15 @@ export function QuickLogForm({ state, submitting, onSubmit }: QuickLogFormProps)
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting
-              ? `Saving to Row ${nextRow}...`
+              ? 'Saving...'
               : startNewCycle
                 ? 'Start New Cycle & Add'
                 : 'Add Spending'}
           </button>
           <p className="font-mono-num text-center text-[11px] text-zinc-400">
-            Saves to Row {nextRow} · {state.spendingsSheet}
+            {isBackdated
+              ? `Sorts by date into ${state.spendingsSheet}`
+              : `Saves to Row ${nextRow} · ${state.spendingsSheet}`}
           </p>
         </div>
       </form>

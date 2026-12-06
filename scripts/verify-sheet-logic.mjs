@@ -54,7 +54,6 @@ function createMockSheet(name, gridRows, maxRows = 1004) {
             for (let dc = 0; dc < vals[dr].length; dc++) {
               const cell = getCell(row + dr, col + dc);
               cell.v = vals[dr][dc];
-              cell.f = '';
             }
           }
         },
@@ -105,6 +104,15 @@ function createMockSheet(name, gridRows, maxRows = 1004) {
 // Spendings (gh) (60%) has data up to row 422, and G/H formulas pre-filled to row 1004!
 const spGhGrid = {
   1: { 1: { v: 'Date' }, 2: { v: 'Category' }, 3: { v: 'Item/ place' } },
+  420: {
+    1: { v: new Date(2026, 9, 25) },
+    2: { v: 'Food & Beverage' },
+    3: { v: 'Sample Dinner' },
+    4: { v: 15 },
+    5: { v: '' },
+    7: { v: 373.02, f: '=SUM(G419,D420)' },
+    8: { v: 0, f: '=SUM(H419,E420)' },
+  },
   421: {
     1: { v: new Date(2026, 9, 27) },
     2: { v: 'Transportation' },
@@ -285,12 +293,12 @@ assert.equal(spGh._data.get(423).get(5).v, '');
 assert.equal(spGh._data.get(423).get(7).f, '=SUM(G422,D423)', 'Existing G423 formula must be preserved');
 assert.equal(spGh._data.get(423).get(8).f, '=SUM(H422,E423)', 'Existing H423 formula must be preserved');
 
-// 4. Test deleteLastEntry clears A423:E423 and prevents deleting non-last rows
+// 4. Test deleteLastEntry clears A423:E423 and rejects out-of-range rows
 const delRes = sandbox.handleDeleteLastEntry_({ person: 'gh', row: 423 });
 assert.equal(delRes.ok, true);
 assert.equal(delRes.deletedRow, 423);
 assert.equal(sandbox.findLastFilledSpendingRow_(spGh), 422);
-assert.throws(() => sandbox.handleDeleteLastEntry_({ person: 'gh', row: 421 }), /Only the latest row/);
+assert.throws(() => sandbox.handleDeleteLastEntry_({ person: 'gh', row: 999 }), /outside the active log range/);
 
 // 5. Test startNewCycle on Row 423 + Overall Novemeber 2026 sync
 const cycleRes = sandbox.handleLogSpending_({
@@ -321,4 +329,37 @@ assert.equal(ovRes.ok, true);
 assert.equal(ovRes.updatedRow, 21);
 assert.equal(ovYz._data.get(21).get(2).v, 1500);
 
-console.log('ALL 6 SHEET BRIDGE LOGIC TESTS PASSED!');
+// 7. Test backdated entry inserts chronologically BEFORE cycle-reset Row 422 & shifts cycle reset to Row 423!
+// Rows currently: 420 (2026-10-25), 421 (2026-10-27), 422 (2026-10-29, cycle reset G=11), 423 (2026-12-06, cycle reset G=20)
+const backdateRes = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2026-10-28',
+  category: 'Food & Beverage',
+  item: 'Backdated Snack',
+  individual: 4.5,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(backdateRes.writtenRow, 422, '2026-10-28 must insert at Row 422 before 2026-10-29');
+assert.equal(backdateRes.insertedMidSheet, true);
+assert.equal(spGh._data.get(422).get(3).v, 'Backdated Snack');
+assert.equal(spGh._data.get(422).get(7).f, '=SUM(G421,D422)', 'Inserted mid-cycle row uses =SUM');
+assert.equal(spGh._data.get(423).get(3).v, 'Sample Lunch', 'Old Row 422 shifted to Row 423');
+assert.equal(spGh._data.get(423).get(7).v, 11, 'Cycle reset plain number shifted from 422 to 423');
+assert.equal(spGh._data.get(423).get(7).f, '', 'Row 423 preserves cycle-reset break');
+assert.equal(spGh._data.get(424).get(3).v, 'Simply Go Topup', 'Old Row 423 shifted to Row 424');
+assert.equal(spGh._data.get(424).get(7).v, 20, 'Cycle reset plain number shifted from 423 to 424');
+assert.equal(spGh._data.get(425).get(7).f, '=SUM(G424,D425)', 'Next empty row 425 keeps =SUM chain');
+
+// 8. Test mid-sheet undo/delete on Row 422 shifts Row 423/424 back up to 422/423 cleanly
+const midDelRes = sandbox.handleDeleteLastEntry_({ person: 'gh', row: 422 });
+assert.equal(midDelRes.ok, true);
+assert.equal(sandbox.findLastFilledSpendingRow_(spGh), 423);
+assert.equal(spGh._data.get(422).get(3).v, 'Sample Lunch', 'Sample Lunch shifted back to Row 422');
+assert.equal(spGh._data.get(422).get(7).v, 11, 'Cycle reset restored at Row 422');
+assert.equal(spGh._data.get(422).get(7).f, '');
+assert.equal(spGh._data.get(423).get(3).v, 'Simply Go Topup', 'Simply Go Topup shifted back to Row 423');
+assert.equal(spGh._data.get(423).get(7).v, 20, 'Cycle reset restored at Row 423');
+assert.equal(spGh._data.get(424).get(7).f, '=SUM(G423,D424)', 'Cleared Row 424 has =SUM restored');
+
+console.log('ALL 8 SHEET BRIDGE LOGIC TESTS PASSED!');

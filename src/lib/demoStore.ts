@@ -448,14 +448,24 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
   const db = loadDb();
   const data = db[payload.person];
   const entries = recomputeRunningTotals(data.entries);
-  const lastEntry = entries[entries.length - 1];
-  const nextRow = (lastEntry ? lastEntry.row : 1) + 1;
+  const baseRow = entries.length > 0 ? entries[0].row : 2;
+
+  let insertIdx = entries.length;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].date > payload.date) {
+      insertIdx = i;
+    } else {
+      break;
+    }
+  }
+  const writtenRow = baseRow + insertIdx;
 
   let closedTotals: { individual: number; shared: number } | null = null;
-  if (payload.startNewCycle && lastEntry) {
+  if (payload.startNewCycle && insertIdx > 0) {
+    const prevEntry = entries[insertIdx - 1];
     closedTotals = {
-      individual: lastEntry.runningIndividual,
-      shared: lastEntry.runningShared,
+      individual: prevEntry.runningIndividual,
+      shared: prevEntry.runningShared,
     };
     if (payload.closeOverallMonth) {
       data.overall = recomputeOverallChain(
@@ -473,7 +483,7 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
   }
 
   const newEntry: SpendingEntry = {
-    row: nextRow,
+    row: writtenRow,
     date: payload.date,
     category: payload.category,
     item: payload.item.trim(),
@@ -484,14 +494,21 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
     isCycleStart: payload.startNewCycle,
   };
 
-  data.entries = recomputeRunningTotals([...entries, newEntry]);
+  const combined = [...entries.slice(0, insertIdx), newEntry, ...entries.slice(insertIdx)].map(
+    (e, idx) => ({
+      ...e,
+      row: baseRow + idx,
+    })
+  );
+
+  data.entries = recomputeRunningTotals(combined);
   saveDb(db);
 
   const sheetName = SHEET_NAMES[payload.person].spendings;
   return {
     ok: true,
-    writtenRow: nextRow,
-    writtenRange: `'${sheetName}'!A${nextRow}:E${nextRow}`,
+    writtenRow,
+    writtenRange: `'${sheetName}'!A${writtenRow}:E${writtenRow}`,
     sheetName,
     closedTotals,
     state: getDemoState(payload.person),
@@ -523,11 +540,19 @@ export function demoUpdateEntry(payload: UpdateEntryPayload): SheetState {
 export function demoDeleteLastEntry(person: Person, row: number): SheetState {
   const db = loadDb();
   const data = db[person];
-  const last = data.entries[data.entries.length - 1];
-  if (!last || last.row !== row) {
-    throw new Error(`Only the latest row (Row ${last?.row ?? '?'}) can be undone.`);
+  const entries = data.entries;
+  const idx = entries.findIndex((e) => e.row === row);
+  if (idx === -1) {
+    throw new Error(`Row ${row} not found.`);
   }
-  data.entries = recomputeRunningTotals(data.entries.slice(0, -1));
+  const baseRow = entries.length > 0 ? entries[0].row : 2;
+  const wasReset = entries[idx].isCycleStart;
+  const remaining = entries.filter((e) => e.row !== row).map((e, i) => ({
+    ...e,
+    row: baseRow + i,
+    isCycleStart: i === idx && wasReset ? true : e.isCycleStart,
+  }));
+  data.entries = recomputeRunningTotals(remaining);
   saveDb(db);
   return getDemoState(person);
 }

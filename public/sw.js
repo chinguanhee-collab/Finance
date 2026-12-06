@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finance-logger-v1';
+const CACHE_NAME = 'finance-logger-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

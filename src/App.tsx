@@ -245,7 +245,7 @@ export function App() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {toast.undoRow && toast.undoRow === state.lastFilledRow && (
+            {toast.undoRow && (
               <button
                 type="button"
                 onClick={() => handleDeleteLastEntry(toast.undoRow!)}
