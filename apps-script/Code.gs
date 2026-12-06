@@ -327,6 +327,7 @@ function buildState_(person) {
 
   let recentEntries = [];
   let itemSuggestions = [];
+  const allTimeBreakdown = {};
   let currentCycle = {
     startRow: 2,
     startDate: '',
@@ -413,15 +414,33 @@ function buildState_(person) {
       });
     }
 
-    // Build item autocomplete suggestions from all historical rows
+    // Build item autocomplete suggestions & all-time category breakdown from all historical rows
     const freqMap = {};
     for (let i = 0; i < numRows; i++) {
-      const itemName = String(aeValues[i][2] || '').trim();
-      if (!itemName) continue;
-      const key = itemName.toLowerCase();
+      const rowHasContent =
+        aeValues[i][0] !== '' ||
+        aeValues[i][1] !== '' ||
+        aeValues[i][2] !== '' ||
+        aeValues[i][3] !== '' ||
+        aeValues[i][4] !== '';
       const cat = String(aeValues[i][1] || 'Others');
       const ind = toNumberOrNull_(aeValues[i][3]);
       const sha = toNumberOrNull_(aeValues[i][4]);
+      if (rowHasContent && ((ind !== null && ind > 0) || (sha !== null && sha > 0))) {
+        if (!allTimeBreakdown[cat]) {
+          allTimeBreakdown[cat] = { individual: 0, shared: 0, total: 0, count: 0 };
+        }
+        const indAmt = ind !== null ? ind : 0;
+        const shaAmt = sha !== null ? sha : 0;
+        allTimeBreakdown[cat].individual = round2_(allTimeBreakdown[cat].individual + indAmt);
+        allTimeBreakdown[cat].shared = round2_(allTimeBreakdown[cat].shared + shaAmt);
+        allTimeBreakdown[cat].total = round2_(allTimeBreakdown[cat].total + indAmt + shaAmt);
+        allTimeBreakdown[cat].count += 1;
+      }
+
+      const itemName = String(aeValues[i][2] || '').trim();
+      if (!itemName) continue;
+      const key = itemName.toLowerCase();
       if (!freqMap[key]) {
         freqMap[key] = {
           item: itemName,
@@ -512,6 +531,7 @@ function buildState_(person) {
     lastFilledRow: lastFilledRow,
     nextRow: nextRow,
     currentCycle: currentCycle,
+    allTimeCategoryBreakdown: allTimeBreakdown,
     recentEntries: recentEntries,
     itemSuggestions: itemSuggestions,
     overallMonths: overallMonths,

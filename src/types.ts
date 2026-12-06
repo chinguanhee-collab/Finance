@@ -80,6 +80,7 @@ export interface SheetState {
   lastFilledRow: number;
   nextRow: number;
   currentCycle: CycleSummary;
+  allTimeCategoryBreakdown?: Record<string, CategoryTotal>;
   recentEntries: SpendingEntry[];
   itemSuggestions: ItemSuggestion[];
   overallMonths: OverallMonth[];

@@ -12,7 +12,7 @@ import type {
 } from '../types';
 import { round2, SHEET_NAMES } from './constants';
 
-const DEMO_STORAGE_KEY = 'finance_logger_demo_v1';
+const DEMO_STORAGE_KEY = 'finance_logger_demo_v2';
 
 interface DemoPersonData {
   entries: SpendingEntry[];
@@ -97,6 +97,28 @@ function recomputeRunningTotals(entries: SpendingEntry[]): SpendingEntry[] {
 function createInitialDb(): DemoDb {
   const ghEntries = recomputeRunningTotals([
     {
+      row: 10,
+      date: '2026-11-18',
+      category: 'Health',
+      item: 'Pharmacy & Clinic',
+      individual: 34.5,
+      shared: null,
+      runningIndividual: 34.5,
+      runningShared: 0,
+      isCycleStart: true,
+    },
+    {
+      row: 11,
+      date: '2026-11-22',
+      category: 'Gifts',
+      item: 'Birthday Gift',
+      individual: 45,
+      shared: null,
+      runningIndividual: 79.5,
+      runningShared: 0,
+      isCycleStart: false,
+    },
+    {
       row: 12,
       date: '2026-11-28',
       category: 'Transportation',
@@ -131,37 +153,70 @@ function createInitialDb(): DemoDb {
     },
     {
       row: 15,
-      date: '2026-12-04',
-      category: 'Food & Beverage',
-      item: 'Supermarket Groceries',
+      date: '2026-12-03',
+      category: 'Entertainment & Leisure',
+      item: 'Weekend Cinema',
       individual: null,
-      shared: 24.8,
+      shared: 28,
       runningIndividual: 30.7,
-      runningShared: 24.8,
+      runningShared: 28,
       isCycleStart: false,
     },
     {
       row: 16,
+      date: '2026-12-04',
+      category: 'Food & Beverage',
+      item: 'Supermarket Groceries',
+      individual: null,
+      shared: 36.8,
+      runningIndividual: 30.7,
+      runningShared: 64.8,
+      isCycleStart: false,
+    },
+    {
+      row: 17,
       date: '2026-12-06',
       category: 'Shopping',
       item: 'Household Essentials',
-      individual: 15.9,
+      individual: 29.9,
       shared: null,
-      runningIndividual: 46.6,
-      runningShared: 24.8,
+      runningIndividual: 60.6,
+      runningShared: 64.8,
       isCycleStart: false,
     },
   ]);
 
   const yzEntries = recomputeRunningTotals([
     {
+      row: 16,
+      date: '2026-11-15',
+      category: 'Shopping',
+      item: 'Everyday Apparel',
+      individual: 48,
+      shared: null,
+      runningIndividual: 48,
+      runningShared: 0,
+      isCycleStart: true,
+    },
+    {
+      row: 17,
+      date: '2026-11-20',
+      category: 'Health',
+      item: 'Dental Checkup',
+      individual: 65,
+      shared: null,
+      runningIndividual: 113,
+      runningShared: 0,
+      isCycleStart: false,
+    },
+    {
       row: 18,
       date: '2026-11-27',
       category: 'Food & Beverage',
       item: 'Lunch Bowl',
-      individual: 11.5,
+      individual: 14.5,
       shared: null,
-      runningIndividual: 11.5,
+      runningIndividual: 14.5,
       runningShared: 0,
       isCycleStart: true,
     },
@@ -170,9 +225,9 @@ function createInitialDb(): DemoDb {
       date: '2026-12-01',
       category: 'Transportation',
       item: 'Bus & Train',
-      individual: 10,
+      individual: 20,
       shared: null,
-      runningIndividual: 21.5,
+      runningIndividual: 34.5,
       runningShared: 0,
       isCycleStart: false,
     },
@@ -181,21 +236,32 @@ function createInitialDb(): DemoDb {
       date: '2026-12-03',
       category: 'Food & Beverage',
       item: 'Iced Latte',
-      individual: 5.8,
+      individual: 6.2,
       shared: null,
-      runningIndividual: 27.3,
+      runningIndividual: 40.7,
       runningShared: 0,
       isCycleStart: false,
     },
     {
       row: 21,
+      date: '2026-12-04',
+      category: 'Gifts',
+      item: 'Greeting Card & Chocolates',
+      individual: 18.5,
+      shared: null,
+      runningIndividual: 59.2,
+      runningShared: 0,
+      isCycleStart: false,
+    },
+    {
+      row: 22,
       date: '2026-12-05',
       category: 'Entertainment & Leisure',
       item: 'Weekend Movie',
       individual: null,
-      shared: 28,
-      runningIndividual: 27.3,
-      runningShared: 28,
+      shared: 32,
+      runningIndividual: 59.2,
+      runningShared: 32,
       isCycleStart: false,
     },
   ]);
@@ -230,18 +296,22 @@ function createInitialDb(): DemoDb {
     );
 
   const ghOverall = makeOverall([
+    { row: 16, monthKey: '2026-07', label: 'July 2026', rawLabel: 'July 2026', moneyIn: 1150, actualIndividual: 380, actualShared: 120 },
+    { row: 17, monthKey: '2026-08', label: 'August 2026', rawLabel: 'August 2026', moneyIn: 1180, actualIndividual: 310, actualShared: 95 },
     { row: 18, monthKey: '2026-09', label: 'September 2026', rawLabel: 'September 2026', moneyIn: 1200, actualIndividual: 290, actualShared: 80 },
-    { row: 19, monthKey: '2026-10', label: 'October 2026', rawLabel: 'October 2026', moneyIn: 1250, actualIndividual: 310, actualShared: 65 },
+    { row: 19, monthKey: '2026-10', label: 'October 2026', rawLabel: 'October 2026', moneyIn: 1250, actualIndividual: 410, actualShared: 65 },
     { row: 20, monthKey: '2026-11', label: 'November 2026', rawLabel: 'Novemeber 2026', moneyIn: 1200, actualIndividual: 280, actualShared: 95 },
-    { row: 21, monthKey: '2026-12', label: 'December 2026', rawLabel: 'December 2026', moneyIn: 1300, actualIndividual: null, actualShared: null },
+    { row: 21, monthKey: '2026-12', label: 'December 2026', rawLabel: 'December 2026', moneyIn: 1300, actualIndividual: 185, actualShared: 110 },
     { row: 22, monthKey: '2027-01', label: 'January 2027', rawLabel: 'Januaray 2027', moneyIn: null, actualIndividual: null, actualShared: null },
   ]);
 
   const yzOverall = makeOverall([
+    { row: 16, monthKey: '2026-07', label: 'July 2026', rawLabel: 'July 2026', moneyIn: 1220, actualIndividual: 340, actualShared: 140 },
+    { row: 17, monthKey: '2026-08', label: 'August 2026', rawLabel: 'August 2026', moneyIn: 1180, actualIndividual: 295, actualShared: 105 },
     { row: 18, monthKey: '2026-09', label: 'September 2026', rawLabel: 'September 2026', moneyIn: 1200, actualIndividual: 260, actualShared: 90 },
-    { row: 19, monthKey: '2026-10', label: 'October 2026', rawLabel: 'October 2026', moneyIn: 1300, actualIndividual: 300, actualShared: 110 },
+    { row: 19, monthKey: '2026-10', label: 'October 2026', rawLabel: 'October 2026', moneyIn: 1300, actualIndividual: 420, actualShared: 110 },
     { row: 20, monthKey: '2026-11', label: 'November 2026', rawLabel: 'Novemeber 2026', moneyIn: 1250, actualIndividual: 275, actualShared: 120 },
-    { row: 21, monthKey: '2026-12', label: 'December 2026', rawLabel: 'December 2026', moneyIn: 1300, actualIndividual: null, actualShared: null },
+    { row: 21, monthKey: '2026-12', label: 'December 2026', rawLabel: 'December 2026', moneyIn: 1300, actualIndividual: 210, actualShared: 85 },
     { row: 22, monthKey: '2027-01', label: 'January 2027', rawLabel: 'Januaray 2027', moneyIn: null, actualIndividual: null, actualShared: null },
   ]);
 
@@ -334,6 +404,20 @@ export function getDemoState(person: Person): SheetState {
     breakdown[e.category].count += 1;
   }
 
+  const allTimeBreakdown: Record<string, CategoryTotal> = {};
+  for (const e of entries) {
+    const ind = e.individual ?? 0;
+    const sha = e.shared ?? 0;
+    if (ind <= 0 && sha <= 0) continue;
+    if (!allTimeBreakdown[e.category]) {
+      allTimeBreakdown[e.category] = { individual: 0, shared: 0, total: 0, count: 0 };
+    }
+    allTimeBreakdown[e.category].individual = round2(allTimeBreakdown[e.category].individual + ind);
+    allTimeBreakdown[e.category].shared = round2(allTimeBreakdown[e.category].shared + sha);
+    allTimeBreakdown[e.category].total = round2(allTimeBreakdown[e.category].total + ind + sha);
+    allTimeBreakdown[e.category].count += 1;
+  }
+
   const totalInd = lastEntry ? lastEntry.runningIndividual : 0;
   const totalSha = lastEntry ? lastEntry.runningShared : 0;
 
@@ -352,6 +436,7 @@ export function getDemoState(person: Person): SheetState {
       entryCount,
       categoryBreakdown: breakdown,
     },
+    allTimeCategoryBreakdown: allTimeBreakdown,
     recentEntries: [...entries].reverse(),
     itemSuggestions: buildSuggestions(entries),
     overallMonths: data.overall,

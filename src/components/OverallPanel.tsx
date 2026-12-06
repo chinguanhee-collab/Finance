@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatMoney, getCurrentMonthKey } from '../lib/constants';
+import { OverallCharts } from './OverallCharts';
 import type { SheetState, UpdateOverallPayload } from '../types';
 
 interface OverallPanelProps {
@@ -53,7 +54,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Simple Money In Updater */}
       <section className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs">
         <form onSubmit={handleSave} className="space-y-3">
@@ -160,6 +161,9 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
           )}
         </form>
       </section>
+
+      {/* Spending & Cashflow Analytics */}
+      <OverallCharts state={state} />
 
       {/* Clean Monthly Table */}
       <section className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-2xs">
