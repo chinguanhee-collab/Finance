@@ -3,9 +3,10 @@ import { CheckCircle2, RotateCcw, X } from 'lucide-react';
 import { CycleStats } from './components/CycleStats';
 import { Header } from './components/Header';
 import { OverallPanel } from './components/OverallPanel';
-import { QuickLogForm } from './components/QuickLogForm';
+import { QuickLogForm, type LogMoneyInPayload } from './components/QuickLogForm';
 import { RecentLogs } from './components/RecentLogs';
 import { SetupModal } from './components/SetupModal';
+import { formatMoney } from './lib/constants';
 import {
   deleteLastEntry,
   fetchSheetState,
@@ -138,6 +139,27 @@ export function App() {
     }
   };
 
+  const handleLogMoneyIn = async (payload: LogMoneyInPayload) => {
+    setSubmitting(true);
+    setErrorBanner(null);
+    try {
+      const nextState = await updateOverall(config, {
+        person: payload.person,
+        monthKey: payload.monthKey,
+        moneyIn: payload.moneyIn,
+      });
+      setState(nextState);
+      setToast({
+        message: `Saved Money In · ${payload.monthLabel}`,
+        detail: payload.addedAmount
+          ? `Added ${formatMoney(payload.addedAmount, true)} → Total ${formatMoney(payload.moneyIn, true)}`
+          : `Month total set to ${formatMoney(payload.moneyIn, true)}`,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const isWide = activeTab === 'overall';
 
   return (
@@ -199,6 +221,7 @@ export function App() {
               state={state}
               submitting={submitting}
               onSubmit={handleLogSpending}
+              onLogMoneyIn={handleLogMoneyIn}
             />
             <RecentLogs
               state={state}
