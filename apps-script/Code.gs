@@ -445,6 +445,7 @@ function buildState_(person) {
         freqMap[key] = {
           item: itemName,
           count: 0,
+          lastRow: i,
           categories: {},
           lastAmount: ind !== null ? ind : sha,
           lastMode: ind !== null && sha !== null ? 'both' : sha !== null ? 'shared' : 'individual',
@@ -452,6 +453,7 @@ function buildState_(person) {
       }
       freqMap[key].item = itemName; // keep most recent casing
       freqMap[key].count += 1;
+      freqMap[key].lastRow = i;
       freqMap[key].categories[cat] = (freqMap[key].categories[cat] || 0) + 1;
       if (ind !== null || sha !== null) {
         freqMap[key].lastAmount = ind !== null ? ind : sha;
@@ -475,14 +477,24 @@ function buildState_(person) {
           item: entry.item,
           category: topCat,
           count: entry.count,
+          lastRow: entry.lastRow,
           lastAmount: entry.lastAmount,
           lastMode: entry.lastMode,
         };
       })
       .sort(function (a, b) {
-        return b.count - a.count;
+        return b.count - a.count || b.lastRow - a.lastRow;
       })
-      .slice(0, 40);
+      .slice(0, 250)
+      .map(function (s) {
+        return {
+          item: s.item,
+          category: s.category,
+          count: s.count,
+          lastAmount: s.lastAmount,
+          lastMode: s.lastMode,
+        };
+      });
   }
 
   // Parse Overall (gh) / Overall (yz)

@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, RotateCcw } from 'lucide-react';
+import { Calendar, RotateCcw, Sparkles } from 'lucide-react';
 import { formatMoney, getCurrentMonthKey, getLocalIsoDate, round2 } from '../lib/constants';
+import {
+  loadLearnedItems,
+  mergeSuggestions,
+  rankItemSuggestions,
+  rememberItem,
+  type RankedSuggestion,
+} from '../lib/fuzzyMatch';
 import {
   CATEGORIES,
   type Category,
+  type ItemSuggestion,
   type LogSpendingPayload,
   type Person,
   type SheetState,
@@ -40,6 +48,10 @@ export function QuickLogForm({
   const [item, setItem] = useState('');
   const [date, setDate] = useState(getLocalIsoDate(0));
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeSugIdx, setActiveSugIdx] = useState(-1);
+  const [learnedItems, setLearnedItems] = useState<ItemSuggestion[]>(() =>
+    loadLearnedItems(state.person)
+  );
 
   const [startNewCycle, setStartNewCycle] = useState(false);
   const [syncOverall, setSyncOverall] = useState(true);
@@ -53,6 +65,10 @@ export function QuickLogForm({
   const [formError, setFormError] = useState<string | null>(null);
 
   const amountRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setLearnedItems(loadLearnedItems(state.person));
+  }, [state.person]);
 
   useEffect(() => {
     const unclosed = state.overallMonths.find(
@@ -89,18 +105,35 @@ export function QuickLogForm({
     }
   }, [selectedMoneyInMonth?.monthKey, selectedMoneyInMonth?.moneyIn]);
 
-  const filteredSuggestions = useMemo(() => {
-    const q = item.trim().toLowerCase();
-    if (!q) return state.itemSuggestions.slice(0, 6);
-    return state.itemSuggestions
-      .filter((s) => s.item.toLowerCase().includes(q))
-      .slice(0, 6);
-  }, [item, state.itemSuggestions]);
+  const allSuggestions = useMemo(
+    () => mergeSuggestions(state.itemSuggestions, state.recentEntries, learnedItems),
+    [state.itemSuggestions, state.recentEntries, learnedItems]
+  );
 
-  const handleSelectSuggestion = (s: (typeof state.itemSuggestions)[number]) => {
+  const filteredSuggestions = useMemo(
+    () => rankItemSuggestions(item, allSuggestions, 6),
+    [item, allSuggestions]
+  );
+
+  const topSuggestion = filteredSuggestions[0] ?? null;
+  const trimmedItem = item.trim();
+  const showAutocorrectPill =
+    trimmedItem.length >= 3 &&
+    topSuggestion !== null &&
+    topSuggestion.matchKind !== 'exact' &&
+    topSuggestion.item.toLowerCase() !== trimmedItem.toLowerCase();
+
+  useEffect(() => {
+    setActiveSugIdx(-1);
+  }, [item]);
+
+  const applySuggestion = (s: RankedSuggestion | ItemSuggestion) => {
     setItem(s.item);
     setCategory(s.category);
-    if (s.lastAmount !== null) {
+
+    // Only auto-fill amount if the user hasn't already typed one
+    const hasTypedAmount = Boolean(individualStr.trim() || sharedStr.trim());
+    if (!hasTypedAmount && s.lastAmount !== null) {
       if (s.lastMode === 'shared') {
         setMode('shared');
         setSharedStr(String(s.lastAmount));
@@ -112,6 +145,36 @@ export function QuickLogForm({
       }
     }
     setShowSuggestions(false);
+    setActiveSugIdx(-1);
+  };
+
+  const handleItemKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' && filteredSuggestions.length > 0) {
+      e.preventDefault();
+      setShowSuggestions(true);
+      setActiveSugIdx((prev) => (prev + 1) % filteredSuggestions.length);
+      return;
+    }
+    if (e.key === 'ArrowUp' && filteredSuggestions.length > 0) {
+      e.preventDefault();
+      setShowSuggestions(true);
+      setActiveSugIdx((prev) => (prev <= 0 ? filteredSuggestions.length - 1 : prev - 1));
+      return;
+    }
+    if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      setActiveSugIdx(-1);
+      return;
+    }
+    if (e.key === 'Tab' && showAutocorrectPill && topSuggestion) {
+      e.preventDefault();
+      applySuggestion(topSuggestion);
+      return;
+    }
+    if (e.key === 'Enter' && showSuggestions && activeSugIdx >= 0 && filteredSuggestions[activeSugIdx]) {
+      e.preventDefault();
+      applySuggestion(filteredSuggestions[activeSugIdx]);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -168,21 +231,38 @@ export function QuickLogForm({
       return;
     }
 
+    const cleanItem = item.trim();
+    const usedMode: SpendingMode =
+      validInd !== null && validSha !== null
+        ? 'both'
+        : validSha !== null
+          ? 'shared'
+          : 'individual';
+
     try {
       await onSubmit({
         person: state.person,
         date,
         category,
-        item: item.trim(),
+        item: cleanItem,
         individual: validInd,
         shared: validSha,
         startNewCycle,
         closeOverallMonth: startNewCycle && syncOverall ? closeMonthKey : undefined,
       });
+      const updatedLearned = rememberItem(
+        state.person,
+        cleanItem,
+        category,
+        validInd ?? validSha,
+        usedMode
+      );
+      setLearnedItems(updatedLearned);
       setIndividualStr('');
       setSharedStr('');
       setItem('');
       setStartNewCycle(false);
+      setShowSuggestions(false);
       amountRef.current?.focus();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to log spending.');
@@ -459,47 +539,89 @@ export function QuickLogForm({
               )}
             </div>
 
-            {/* Item / place + silent autocomplete */}
-            <div className="relative">
-              <input
-                id="item-place"
-                type="text"
-                aria-label="Item or place"
-                value={item}
-                onFocus={() => setShowSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                onChange={(e) => {
-                  setItem(e.target.value);
-                  setShowSuggestions(true);
-                }}
-                placeholder="Item or place (e.g. Kopitiam, Simply Go)"
-                className="w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-sm text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
-              />
+            {/* Item / place + Smart Fuzzy Search & Autocorrect */}
+            <div className="space-y-1.5">
+              <div className="relative">
+                <input
+                  id="item-place"
+                  type="text"
+                  autoComplete="off"
+                  aria-label="Item or place"
+                  value={item}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                  onKeyDown={handleItemKeyDown}
+                  onChange={(e) => {
+                    setItem(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  placeholder="Item or place (e.g. Kopitiam, Simply Go)"
+                  className="w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-sm text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                />
 
-              {showSuggestions && filteredSuggestions.length > 0 && (
-                <div className="absolute z-20 mt-1.5 max-h-52 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg">
-                  {filteredSuggestions.map((s) => (
-                    <button
-                      key={s.item}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleSelectSuggestion(s);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition hover:bg-stone-100"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-zinc-900">{s.item}</div>
-                        <div className="text-[11px] text-zinc-400">{s.category}</div>
-                      </div>
-                      {s.lastAmount !== null && (
-                        <span className="font-mono-num ml-2 shrink-0 text-xs font-medium text-zinc-500">
-                          ${s.lastAmount.toFixed(2)}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
+                {showSuggestions && filteredSuggestions.length > 0 && (
+                  <div className="absolute z-20 mt-1.5 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg">
+                    {filteredSuggestions.map((s, idx) => {
+                      const isActive = idx === activeSugIdx;
+                      const isTypoOrFuzzy = s.matchKind === 'typo' || s.matchKind === 'fuzzy';
+                      return (
+                        <button
+                          key={s.item}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applySuggestion(s);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${
+                            isActive ? 'bg-stone-100' : 'hover:bg-stone-100'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate font-medium text-zinc-900">{s.item}</span>
+                              {isTypoOrFuzzy && (
+                                <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.2 text-[10px] font-medium text-emerald-700">
+                                  Closest
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-zinc-400">
+                              {s.category}
+                              {s.count > 1 ? ` · ${s.count}×` : ''}
+                            </div>
+                          </div>
+                          {s.lastAmount !== null && (
+                            <span className="font-mono-num ml-2 shrink-0 text-xs font-medium text-zinc-500">
+                              ${s.lastAmount.toFixed(2)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {showAutocorrectPill && topSuggestion && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applySuggestion(topSuggestion);
+                  }}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-medium text-emerald-800 transition hover:bg-emerald-100"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0 text-emerald-600" />
+                  <span className="truncate">
+                    {topSuggestion.matchKind === 'typo' || topSuggestion.matchKind === 'fuzzy'
+                      ? 'Autocorrect to'
+                      : 'Complete'}{' '}
+                    &ldquo;{topSuggestion.item}&rdquo;
+                  </span>
+                  <kbd className="rounded bg-white/80 px-1 py-0.2 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                    Tab
+                  </kbd>
+                </button>
               )}
             </div>
 
