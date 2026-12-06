@@ -1,0 +1,223 @@
+import { useEffect, useState } from 'react';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { formatMoney, getCurrentMonthKey } from '../lib/constants';
+import type { SheetState, UpdateOverallPayload } from '../types';
+
+interface OverallPanelProps {
+  state: SheetState;
+  submitting: boolean;
+  onUpdateOverall: (payload: UpdateOverallPayload) => Promise<void>;
+}
+
+export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPanelProps) {
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthKey());
+  const [moneyInStr, setMoneyInStr] = useState('');
+  const [actIndStr, setActIndStr] = useState('');
+  const [actShaStr, setActShaStr] = useState('');
+  const [showActuals, setShowActuals] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const current =
+      state.overallMonths.find((m) => m.monthKey === selectedMonth) ??
+      state.overallMonths[state.overallMonths.length - 1];
+    if (current) {
+      if (current.monthKey !== selectedMonth) {
+        setSelectedMonth(current.monthKey);
+      }
+      setMoneyInStr(current.moneyIn !== null ? String(current.moneyIn) : '');
+      setActIndStr(current.actualIndividual !== null ? String(current.actualIndividual) : '');
+      setActShaStr(current.actualShared !== null ? String(current.actualShared) : '');
+    }
+  }, [state.person, state.overallMonths, selectedMonth]);
+
+  const activeMonthObj = state.overallMonths.find((m) => m.monthKey === selectedMonth);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavedMsg(null);
+    const parseOpt = (s: string) => {
+      if (!s.trim()) return undefined;
+      const n = parseFloat(s);
+      return Number.isNaN(n) ? undefined : n;
+    };
+    await onUpdateOverall({
+      person: state.person,
+      monthKey: selectedMonth,
+      moneyIn: parseOpt(moneyInStr),
+      actualIndividual: showActuals ? parseOpt(actIndStr) : undefined,
+      actualShared: showActuals ? parseOpt(actShaStr) : undefined,
+    });
+    setSavedMsg(`Saved ${activeMonthObj?.label ?? selectedMonth}`);
+    setTimeout(() => setSavedMsg(null), 3000);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Simple Money In Updater */}
+      <section className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs">
+        <form onSubmit={handleSave} className="space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label className="mb-1 block text-xs font-medium text-zinc-500">Month</label>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none"
+              >
+                {state.overallMonths.map((m) => (
+                  <option key={m.monthKey} value={m.monthKey}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex-1">
+              <label className="mb-1 block text-xs font-medium text-zinc-500">Money In ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                inputMode="decimal"
+                value={moneyInStr}
+                onChange={(e) => setMoneyInStr(e.target.value)}
+                placeholder="0.00"
+                className="font-mono-num w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-zinc-900 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+            >
+              {submitting ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowActuals((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-700"
+            >
+              <span>Edit actual spendings</span>
+              {showActuals ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+
+            {savedMsg && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                <Check className="h-3.5 w-3.5" />
+                {savedMsg}
+              </span>
+            )}
+          </div>
+
+          {showActuals && (
+            <div className="grid grid-cols-1 gap-3 border-t border-stone-100 pt-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                  Actual Individual
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={actIndStr}
+                  onChange={(e) => setActIndStr(e.target.value)}
+                  placeholder="Optional"
+                  className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                  Actual Shared
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={actShaStr}
+                  onChange={(e) => setActShaStr(e.target.value)}
+                  placeholder="Optional"
+                  className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActIndStr(String(state.currentCycle.totalIndividual));
+                    setActShaStr(String(state.currentCycle.totalShared));
+                  }}
+                  className="w-full rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-stone-200/70"
+                >
+                  Use cycle ({formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
+                  {formatMoney(state.currentCycle.totalShared, true)})
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
+      </section>
+
+      {/* Clean Monthly Table */}
+      <section className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-stone-100 text-[11px] font-medium text-zinc-400">
+              <tr>
+                <th className="px-4 py-3 font-medium">Month</th>
+                <th className="px-3 py-3 text-right font-medium">Money In</th>
+                <th className="px-3 py-3 text-right font-medium">Spent</th>
+                <th className="px-3 py-3 text-right font-medium">Balance</th>
+                <th className="px-3 py-3 text-right font-medium">Individual</th>
+                <th className="px-3 py-3 text-right font-medium">Shared</th>
+                <th className="px-3 py-3 text-right font-medium">Savings</th>
+                <th className="px-4 py-3 text-right font-medium">Invest</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {[...state.overallMonths].reverse().map((m) => (
+                <tr
+                  key={m.monthKey}
+                  onClick={() => setSelectedMonth(m.monthKey)}
+                  className={`cursor-pointer transition hover:bg-stone-50/80 ${
+                    m.monthKey === selectedMonth ? 'bg-stone-50' : ''
+                  }`}
+                >
+                  <td className="px-4 py-3 font-medium text-zinc-900">{m.label}</td>
+                  <td className="font-mono-num px-3 py-3 text-right font-medium text-zinc-900">
+                    {formatMoney(m.moneyIn, true)}
+                  </td>
+                  <td className="font-mono-num px-3 py-3 text-right text-zinc-500">
+                    {formatMoney(m.moneyOut, true)}
+                  </td>
+                  <td
+                    className={`font-mono-num px-3 py-3 text-right font-semibold ${
+                      (m.totalBalance ?? 0) < 0 ? 'text-rose-600' : 'text-emerald-700'
+                    }`}
+                  >
+                    {formatMoney(m.totalBalance, true)}
+                  </td>
+                  <td className="font-mono-num px-3 py-3 text-right text-zinc-600">
+                    {formatMoney(m.actualIndividual, true)}
+                  </td>
+                  <td className="font-mono-num px-3 py-3 text-right text-zinc-600">
+                    {formatMoney(m.actualShared, true)}
+                  </td>
+                  <td className="font-mono-num px-3 py-3 text-right text-zinc-700">
+                    {formatMoney(m.totalSavings, true)}
+                  </td>
+                  <td className="font-mono-num px-4 py-3 text-right font-medium text-indigo-700">
+                    {formatMoney(m.totalInvest, true)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
