@@ -1,5 +1,11 @@
-import { ExternalLink, RefreshCw, Settings2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, ExternalLink, RefreshCw, Settings2 } from 'lucide-react';
 import type { ConnectionConfig, Person } from '../types';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface HeaderProps {
   person: Person;
@@ -21,6 +27,32 @@ export function Header({
   onOpenSetup,
 }: HeaderProps) {
   const isLive = config.mode === 'live' && Boolean(config.scriptUrl.trim());
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-[#F8F7F4]/90 backdrop-blur-md">
@@ -30,6 +62,11 @@ export function Header({
         }`}
       >
         <div className="flex items-center gap-2.5">
+          <img
+            src="./icons/icon-192.png"
+            alt="Finance logo"
+            className="h-7 w-7 rounded-lg shadow-2xs"
+          />
           <h1 className="text-base font-semibold tracking-tight text-zinc-900">Finance</h1>
           <button
             type="button"
@@ -74,6 +111,18 @@ export function Header({
               );
             })}
           </div>
+
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={handleInstall}
+              title="Install Finance app"
+              aria-label="Install Finance app"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-emerald-700 transition hover:bg-emerald-50"
+            >
+              <Download className="h-4 w-4" />
+            </button>
+          )}
 
           <button
             type="button"
