@@ -13,6 +13,7 @@ import {
   loadConfig,
   logSpending,
   saveConfig,
+  sortCurrentCycle,
   updateEntry,
   updateOverall,
 } from './lib/api';
@@ -41,6 +42,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('log');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [sorting, setSorting] = useState(false);
   const [busyRow, setBusyRow] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -160,6 +162,22 @@ export function App() {
     }
   };
 
+  const handleSortByDate = async () => {
+    setSorting(true);
+    setErrorBanner(null);
+    try {
+      const res = await sortCurrentCycle(config, person);
+      setState(res.state);
+      setToast({
+        message: res.changed ? 'Sorted current cycle by date' : 'Already sorted by date',
+      });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to sort cycle by date.');
+    } finally {
+      setSorting(false);
+    }
+  };
+
   const isWide = activeTab === 'overall';
 
   return (
@@ -240,6 +258,8 @@ export function App() {
             <RecentLogs
               state={state}
               busyRow={busyRow}
+              sorting={sorting}
+              onSortByDate={handleSortByDate}
               onUpdateEntry={handleUpdateEntry}
               onDeleteLastEntry={handleDeleteLastEntry}
             />

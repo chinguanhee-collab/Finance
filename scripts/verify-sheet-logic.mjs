@@ -362,4 +362,66 @@ assert.equal(spGh._data.get(423).get(3).v, 'Simply Go Topup', 'Simply Go Topup s
 assert.equal(spGh._data.get(423).get(7).v, 20, 'Cycle reset restored at Row 423');
 assert.equal(spGh._data.get(424).get(7).f, '=SUM(G423,D424)', 'Cleared Row 424 has =SUM restored');
 
-console.log('ALL 8 SHEET BRIDGE LOGIC TESTS PASSED!');
+// 9. Test sortCycle fixes an out-of-order current cycle (like Rows 422..436 where 05/11..11/11 sat below 27/11)
+// Seed an out-of-order cycle starting at Row 422 (Row 422 is cycle reset 2026-10-29)
+const outOfOrderRows = [
+  [new Date(2026, 9, 29), 'Food & Beverage', 'Sample Lunch', 11, ''],
+  [new Date(2026, 10, 4), 'Food & Beverage', 'Company card', 50, ''],
+  [new Date(2026, 10, 5), 'Entertainment & Leisure', 'Racket restring', 25, ''],
+  [new Date(2026, 10, 10), 'Transportation', 'ezlink topup', 20, ''],
+  [new Date(2026, 10, 20), 'Transportation', 'ezlink topup', 20, ''],
+  [new Date(2026, 10, 24), 'Food & Beverage', 'Company card', 20, ''],
+  [new Date(2026, 10, 25), 'Others', 'Driving test booking', 17.99, ''],
+  [new Date(2026, 10, 25), 'Others', 'Driving test', 44.58, ''],
+  [new Date(2026, 10, 27), 'Food & Beverage', 'Company card', 50, ''],
+  [new Date(2026, 10, 5), 'Food & Beverage', 'Malaysia Boleh ban mian', 6.5, ''],
+  [new Date(2026, 10, 6), 'Food & Beverage', 'Encik Tan', 5.8, ''],
+  [new Date(2026, 10, 7), 'Food & Beverage', 'Yoshinoya', 14.5, ''],
+  [new Date(2026, 10, 7), 'Food & Beverage', 'Tender fresh chicken', 6.9, ''],
+  [new Date(2026, 10, 8), 'Food & Beverage', 'Tender fresh chicken', 6.9, ''],
+  [new Date(2026, 10, 11), 'Food & Beverage', 'Gong yuan mala tang', 33.92, ''],
+];
+spGh.getRange(422, 1, outOfOrderRows.length, 5).setValues(outOfOrderRows);
+spGh.getRange(422, 7).setValue(11);
+spGh.getRange(422, 8).setValue(0);
+for (let r = 423; r <= 436; r++) {
+  spGh.getRange(r, 7).setFormula(`=SUM(G${r - 1},D${r})`);
+  spGh.getRange(r, 8).setFormula(`=SUM(H${r - 1},E${r})`);
+}
+
+const sortRes = sandbox.handleSortCycle_({ person: 'gh' });
+assert.equal(sortRes.ok, true);
+assert.equal(sortRes.changed, true);
+assert.equal(sortRes.startRow, 422);
+assert.equal(sortRes.endRow, 436);
+
+// Verify strict chronological order and stability on same-day ties
+const expectedOrder = [
+  'Sample Lunch',            // 29/10
+  'Company card',            // 04/11
+  'Racket restring',         // 05/11 (first)
+  'Malaysia Boleh ban mian', // 05/11 (second)
+  'Encik Tan',               // 06/11
+  'Yoshinoya',               // 07/11 (first)
+  'Tender fresh chicken',    // 07/11 (second)
+  'Tender fresh chicken',    // 08/11
+  'ezlink topup',            // 10/11
+  'Gong yuan mala tang',     // 11/11
+  'ezlink topup',            // 20/11
+  'Company card',            // 24/11
+  'Driving test booking',    // 25/11 (first)
+  'Driving test',            // 25/11 (second)
+  'Company card',            // 27/11
+];
+for (let i = 0; i < expectedOrder.length; i++) {
+  const r = 422 + i;
+  assert.equal(spGh._data.get(r).get(3).v, expectedOrder[i], `Row ${r} mismatch after sort`);
+  if (i === 0) {
+    assert.equal(spGh._data.get(r).get(7).v, 11, 'Row 422 keeps plain-number cycle reset');
+    assert.equal(spGh._data.get(r).get(7).f, '');
+  } else {
+    assert.equal(spGh._data.get(r).get(7).f, `=SUM(G${r - 1},D${r})`, `Row ${r} keeps =SUM`);
+  }
+}
+
+console.log('ALL 9 SHEET BRIDGE LOGIC TESTS PASSED!');

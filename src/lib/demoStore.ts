@@ -518,23 +518,90 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
 export function demoUpdateEntry(payload: UpdateEntryPayload): SheetState {
   const db = loadDb();
   const data = db[payload.person];
-  data.entries = recomputeRunningTotals(
-    data.entries.map((e) =>
-      e.row === payload.row
-        ? {
-            ...e,
-            date: payload.date,
-            category: payload.category,
-            item: payload.item.trim(),
-            individual:
-              payload.individual && payload.individual > 0 ? round2(payload.individual) : null,
-            shared: payload.shared && payload.shared > 0 ? round2(payload.shared) : null,
-          }
-        : e
-    )
+  const entries = data.entries;
+  const baseRow = entries.length > 0 ? entries[0].row : 2;
+
+  let cycleStartIdx = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].isCycleStart) {
+      cycleStartIdx = i;
+      break;
+    }
+  }
+  const targetIdx = entries.findIndex((e) => e.row === payload.row);
+
+  let updated = entries.map((e) =>
+    e.row === payload.row
+      ? {
+          ...e,
+          date: payload.date,
+          category: payload.category,
+          item: payload.item.trim(),
+          individual:
+            payload.individual && payload.individual > 0 ? round2(payload.individual) : null,
+          shared: payload.shared && payload.shared > 0 ? round2(payload.shared) : null,
+        }
+      : e
   );
+
+  if (targetIdx >= cycleStartIdx) {
+    const before = updated.slice(0, cycleStartIdx);
+    const cycle = updated.slice(cycleStartIdx).map((e) => ({ ...e, isCycleStart: false }));
+    cycle.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    if (cycle.length > 0 && cycleStartIdx > 0) {
+      cycle[0].isCycleStart = true;
+    } else if (cycle.length > 0 && entries[0]?.isCycleStart) {
+      cycle[0].isCycleStart = true;
+    }
+    updated = [...before, ...cycle].map((e, i) => ({ ...e, row: baseRow + i }));
+  }
+
+  data.entries = recomputeRunningTotals(updated);
   saveDb(db);
   return getDemoState(payload.person);
+}
+
+export function demoSortCurrentCycle(person: Person): { changed: boolean; state: SheetState } {
+  const db = loadDb();
+  const data = db[person];
+  const entries = data.entries;
+  if (entries.length <= 1) {
+    return { changed: false, state: getDemoState(person) };
+  }
+
+  const baseRow = entries[0].row;
+  let cycleStartIdx = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].isCycleStart) {
+      cycleStartIdx = i;
+      break;
+    }
+  }
+
+  const before = entries.slice(0, cycleStartIdx);
+  const cycle = entries.slice(cycleStartIdx);
+  const sorted = cycle
+    .map((e, idx) => ({ e, idx }))
+    .sort((a, b) => {
+      if (a.e.date < b.e.date) return -1;
+      if (a.e.date > b.e.date) return 1;
+      return a.idx - b.idx;
+    });
+
+  const changed = sorted.some((item, i) => item.idx !== i);
+  if (changed) {
+    const wasReset = cycle[0]?.isCycleStart ?? false;
+    const rebuiltCycle = sorted.map((item, i) => ({
+      ...item.e,
+      isCycleStart: i === 0 ? wasReset : false,
+    }));
+    data.entries = recomputeRunningTotals(
+      [...before, ...rebuiltCycle].map((e, i) => ({ ...e, row: baseRow + i }))
+    );
+    saveDb(db);
+  }
+
+  return { changed, state: getDemoState(person) };
 }
 
 export function demoDeleteLastEntry(person: Person, row: number): SheetState {

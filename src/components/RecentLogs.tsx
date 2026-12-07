@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, Check, Pencil, Search, Trash2, X } from 'lucide-react';
 import { formatMoney, formatSheetDate, getCategoryMeta } from '../lib/constants';
 import { CATEGORIES, type SheetState, type SpendingEntry, type UpdateEntryPayload } from '../types';
 
@@ -7,7 +7,9 @@ interface RecentLogsProps {
   state: SheetState;
   busyRow: number | null;
   limit?: number;
+  sorting?: boolean;
   onViewAll?: () => void;
+  onSortByDate?: () => Promise<void>;
   onUpdateEntry: (payload: UpdateEntryPayload) => Promise<void>;
   onDeleteLastEntry: (row: number) => Promise<void>;
 }
@@ -16,7 +18,9 @@ export function RecentLogs({
   state,
   busyRow,
   limit,
+  sorting = false,
   onViewAll,
+  onSortByDate,
   onUpdateEntry,
   onDeleteLastEntry,
 }: RecentLogsProps) {
@@ -112,6 +116,18 @@ export function RecentLogs({
                 </option>
               ))}
             </select>
+            {onSortByDate && (
+              <button
+                type="button"
+                onClick={onSortByDate}
+                disabled={sorting}
+                title="Sort current cycle by date"
+                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-stone-50 hover:text-zinc-900 disabled:opacity-50"
+              >
+                <ArrowUpDown className={`h-3.5 w-3.5 text-zinc-500 ${sorting ? 'animate-pulse' : ''}`} />
+                <span>{sorting ? 'Sorting...' : 'Sort by Date'}</span>
+              </button>
+            )}
           </div>
         )}
       </div>

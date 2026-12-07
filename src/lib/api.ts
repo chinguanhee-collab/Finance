@@ -11,6 +11,7 @@ import type {
 import {
   demoDeleteLastEntry,
   demoLogSpending,
+  demoSortCurrentCycle,
   demoUpdateEntry,
   demoUpdateOverall,
   getDemoState,
@@ -169,4 +170,18 @@ export async function updateOverall(
     ...payload,
   });
   return res.state;
+}
+
+export async function sortCurrentCycle(
+  config: ConnectionConfig,
+  person: Person
+): Promise<{ changed: boolean; state: SheetState }> {
+  if (config.mode !== 'live' || !config.scriptUrl.trim()) {
+    return demoSortCurrentCycle(person);
+  }
+  const res = await fetchGasPost<{ ok: boolean; changed: boolean; state: SheetState }>(config, {
+    action: 'sortCycle',
+    person,
+  });
+  return { changed: Boolean(res.changed), state: res.state };
 }
