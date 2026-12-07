@@ -110,3 +110,46 @@ export function getCurrentMonthKey(): string {
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * Pay-cycle key rule (auto-reset every 27th):
+ *   - Day 1..26  -> YYYY-MM
+ *   - Day 27..31 -> next calendar month (YYYY-(MM+1), wrapping Dec -> Jan)
+ */
+export function getPayCycleKey(isoDate: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
+  if (!m) return null;
+  let year = Number(m[1]);
+  let month = Number(m[2]);
+  const day = Number(m[3]);
+  if (day >= 27) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+export function formatMonthKeyLabel(monthKey: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(monthKey || '').trim());
+  if (!m) return monthKey || '';
+  const monthIdx = Number(m[2]) - 1;
+  return `${MONTH_NAMES[monthIdx] || m[2]} ${m[1]}`;
+}

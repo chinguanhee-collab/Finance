@@ -675,6 +675,27 @@ function sortCurrentCycleByDate_(sheet, tz, trackIndex) {
 }
 
 /**
+ * Pay-cycle key rule (reset every 27th):
+ *   - Day 1..26  -> YYYY-MM
+ *   - Day 27..31 -> next calendar month (YYYY-(MM+1), wrapping Dec -> Jan)
+ */
+function getPayCycleKey_(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
+  if (!m) return null;
+  let year = Number(m[1]);
+  let month = Number(m[2]);
+  const day = Number(m[3]);
+  if (day >= 27) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return year + '-' + String(month).padStart(2, '0');
+}
+
+/**
  * Finds the chronological insertion row for newIsoDate (YYYY-MM-DD) across rows 2..lastFilledRow.
  * Entries with date <= newIsoDate stay above; entries with date > newIsoDate shift down by 1.
  */
@@ -733,8 +754,43 @@ function handleLogSpending_(body) {
     let writtenRow = nextRow;
     let insertedMidSheet = false;
     let closedTotals = null;
+    let autoReset = false;
+    let closedMonthKey = null;
 
-    if (body.startNewCycle) {
+    let existingAE = [];
+    let existingGHFormulas = [];
+    let cycleStartRow = 2;
+    let cycleStartIso = '';
+    let currentCycleKey = null;
+    const newCycleKey = getPayCycleKey_(newIsoDate);
+
+    if (lastFilledRow >= 2) {
+      const numRows = lastFilledRow - 1;
+      existingAE = sheet.getRange(2, 1, numRows, 5).getValues();
+      existingGHFormulas = sheet.getRange(2, 7, numRows, 2).getFormulas();
+      cycleStartRow = findCurrentCycleStartRow_(lastFilledRow, existingGHFormulas);
+      cycleStartIso = formatCellDate_(existingAE[cycleStartRow - 2][0], tz);
+      currentCycleKey = getPayCycleKey_(cycleStartIso);
+
+      if (
+        !body.startNewCycle &&
+        !body.skipAutoReset &&
+        currentCycleKey &&
+        newCycleKey &&
+        newCycleKey > currentCycleKey
+      ) {
+        autoReset = true;
+      }
+    }
+
+    const effectiveStartNewCycle = Boolean(body.startNewCycle || autoReset);
+    const effectiveCloseMonth = body.closeOverallMonth
+      ? String(body.closeOverallMonth)
+      : autoReset && body.syncOverall !== false && currentCycleKey
+        ? currentCycleKey
+        : null;
+
+    if (effectiveStartNewCycle) {
       // Ensure closing cycle is cleanly sorted before recording its closing G/H totals
       if (lastFilledRow >= 2) {
         sortCurrentCycleByDate_(sheet, tz);
@@ -762,15 +818,22 @@ function handleLogSpending_(body) {
           .setFormula('=SUM(H' + nextRow + ',E' + (nextRow + 1) + ')');
       }
 
-      if (body.closeOverallMonth && closedTotals) {
-        writeOverallFields_(
-          ss,
-          person,
-          String(body.closeOverallMonth),
-          null,
-          closedTotals.individual,
-          closedTotals.shared
-        );
+      if (effectiveCloseMonth && closedTotals) {
+        try {
+          writeOverallFields_(
+            ss,
+            person,
+            effectiveCloseMonth,
+            null,
+            closedTotals.individual,
+            closedTotals.shared
+          );
+          closedMonthKey = effectiveCloseMonth;
+        } catch (ovErr) {
+          if (body.closeOverallMonth) {
+            throw ovErr;
+          }
+        }
       }
     } else if (lastFilledRow < 2) {
       sheet.getRange(2, 1, 1, 5).setValues([rowValues]);
@@ -782,90 +845,83 @@ function handleLogSpending_(body) {
         sheet.getRange(2, 8).setValue(shaVal !== null && shaVal > 0 ? shaVal : 0);
       }
       writtenRow = 2;
+    } else if (!currentCycleKey || !newCycleKey || newCycleKey === currentCycleKey) {
+      // Same pay cycle (even if backdated onto the 27th after the 28th):
+      // append then stably sort the current cycle by date
+      sheet.getRange(nextRow, 1, 1, 5).setValues([rowValues]);
+      sheet.getRange(nextRow, 1).setNumberFormat('dd/mm/yyyy');
+      if (!sheet.getRange(nextRow, 7).getFormula()) {
+        sheet
+          .getRange(nextRow, 7)
+          .setFormula('=SUM(G' + (nextRow - 1) + ',D' + nextRow + ')');
+      }
+      if (!sheet.getRange(nextRow, 8).getFormula()) {
+        sheet
+          .getRange(nextRow, 8)
+          .setFormula('=SUM(H' + (nextRow - 1) + ',E' + nextRow + ')');
+      }
+
+      const sortRes = sortCurrentCycleByDate_(sheet, tz, nextRow - cycleStartRow);
+      writtenRow = sortRes.trackedRow !== null ? sortRes.trackedRow : nextRow;
+      insertedMidSheet = writtenRow < nextRow;
     } else {
-      const numRows = lastFilledRow - 1;
-      const existingAE = sheet.getRange(2, 1, numRows, 5).getValues();
-      const existingGHFormulas = sheet.getRange(2, 7, numRows, 2).getFormulas();
-      const cycleStartRow = findCurrentCycleStartRow_(lastFilledRow, existingGHFormulas);
-      const cycleStartIso = formatCellDate_(existingAE[cycleStartRow - 2][0], tz);
+      // Entry predates the current cycle (newCycleKey < currentCycleKey): insert into earlier cycle & shift rows down
+      const insertRow = findInsertRowByDate_(existingAE, newIsoDate, tz);
+      writtenRow = insertRow;
+      insertedMidSheet = insertRow <= lastFilledRow;
 
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(cycleStartIso) || newIsoDate >= cycleStartIso) {
-        // Entry belongs to the current cycle: append then stably sort the current cycle by date
-        sheet.getRange(nextRow, 1, 1, 5).setValues([rowValues]);
-        sheet.getRange(nextRow, 1).setNumberFormat('dd/mm/yyyy');
-        if (!sheet.getRange(nextRow, 7).getFormula()) {
-          sheet
-            .getRange(nextRow, 7)
-            .setFormula('=SUM(G' + (nextRow - 1) + ',D' + nextRow + ')');
-        }
-        if (!sheet.getRange(nextRow, 8).getFormula()) {
-          sheet
-            .getRange(nextRow, 8)
-            .setFormula('=SUM(H' + (nextRow - 1) + ',E' + nextRow + ')');
-        }
+      const startIdx = insertRow - 2;
+      const shiftRows = existingAE.slice(startIdx);
+      const isResetG = {};
+      const isResetH = {};
+      for (let i = startIdx; i < existingAE.length; i++) {
+        const oldRow = i + 2;
+        isResetG[oldRow] = !isRunningSumFormula_(existingGHFormulas[i][0], 'G', oldRow);
+        isResetH[oldRow] = !isRunningSumFormula_(existingGHFormulas[i][1], 'H', oldRow);
+      }
 
-        const sortRes = sortCurrentCycleByDate_(sheet, tz, nextRow - cycleStartRow);
-        writtenRow = sortRes.trackedRow !== null ? sortRes.trackedRow : nextRow;
-        insertedMidSheet = writtenRow < nextRow;
-      } else {
-        // Entry predates the current cycle: insert into earlier cycle & shift rows down preserving cycle resets
-        const insertRow = findInsertRowByDate_(existingAE, newIsoDate, tz);
-        writtenRow = insertRow;
-        insertedMidSheet = insertRow <= lastFilledRow;
+      sheet.getRange(insertRow + 1, 1, shiftRows.length, 5).setValues(shiftRows);
+      sheet.getRange(insertRow, 1, 1, 5).setValues([rowValues]);
+      for (let r = insertRow; r <= lastFilledRow + 1; r++) {
+        sheet.getRange(r, 1).setNumberFormat('dd/mm/yyyy');
+      }
 
-        const startIdx = insertRow - 2;
-        const shiftRows = existingAE.slice(startIdx);
-        const isResetG = {};
-        const isResetH = {};
-        for (let i = startIdx; i < existingAE.length; i++) {
-          const oldRow = i + 2;
-          isResetG[oldRow] = !isRunningSumFormula_(existingGHFormulas[i][0], 'G', oldRow);
-          isResetH[oldRow] = !isRunningSumFormula_(existingGHFormulas[i][1], 'H', oldRow);
-        }
-
-        sheet.getRange(insertRow + 1, 1, shiftRows.length, 5).setValues(shiftRows);
-        sheet.getRange(insertRow, 1, 1, 5).setValues([rowValues]);
-        for (let r = insertRow; r <= lastFilledRow + 1; r++) {
-          sheet.getRange(r, 1).setNumberFormat('dd/mm/yyyy');
-        }
-
-        for (let r = insertRow; r <= lastFilledRow + 1; r++) {
-          if (r === insertRow) {
-            if (r === 2) {
-              sheet.getRange(r, 7).setValue(indVal !== null && indVal > 0 ? indVal : 0);
-              sheet.getRange(r, 8).setValue(shaVal !== null && shaVal > 0 ? shaVal : 0);
-            } else {
-              sheet.getRange(r, 7).setFormula('=SUM(G' + (r - 1) + ',D' + r + ')');
-              sheet.getRange(r, 8).setFormula('=SUM(H' + (r - 1) + ',E' + r + ')');
-            }
+      for (let r = insertRow; r <= lastFilledRow + 1; r++) {
+        if (r === insertRow) {
+          if (r === 2) {
+            sheet.getRange(r, 7).setValue(indVal !== null && indVal > 0 ? indVal : 0);
+            sheet.getRange(r, 8).setValue(shaVal !== null && shaVal > 0 ? shaVal : 0);
           } else {
-            const oldR = r - 1;
-            const shiftedRow = existingAE[oldR - 2];
-            const shiftedD = toNumberOrNull_(shiftedRow[3]);
-            const shiftedE = toNumberOrNull_(shiftedRow[4]);
-            if (isResetG[oldR]) {
-              sheet.getRange(r, 7).setValue(shiftedD !== null && shiftedD > 0 ? shiftedD : 0);
-            } else {
-              sheet.getRange(r, 7).setFormula('=SUM(G' + (r - 1) + ',D' + r + ')');
-            }
-            if (isResetH[oldR]) {
-              sheet.getRange(r, 8).setValue(shiftedE !== null && shiftedE > 0 ? shiftedE : 0);
-            } else {
-              sheet.getRange(r, 8).setFormula('=SUM(H' + (r - 1) + ',E' + r + ')');
-            }
+            sheet.getRange(r, 7).setFormula('=SUM(G' + (r - 1) + ',D' + r + ')');
+            sheet.getRange(r, 8).setFormula('=SUM(H' + (r - 1) + ',E' + r + ')');
+          }
+        } else {
+          const oldR = r - 1;
+          const shiftedRow = existingAE[oldR - 2];
+          const shiftedD = toNumberOrNull_(shiftedRow[3]);
+          const shiftedE = toNumberOrNull_(shiftedRow[4]);
+          if (isResetG[oldR]) {
+            sheet.getRange(r, 7).setValue(shiftedD !== null && shiftedD > 0 ? shiftedD : 0);
+          } else {
+            sheet.getRange(r, 7).setFormula('=SUM(G' + (r - 1) + ',D' + r + ')');
+          }
+          if (isResetH[oldR]) {
+            sheet.getRange(r, 8).setValue(shiftedE !== null && shiftedE > 0 ? shiftedE : 0);
+          } else {
+            sheet.getRange(r, 8).setFormula('=SUM(H' + (r - 1) + ',E' + r + ')');
           }
         }
+      }
 
-        if (!sheet.getRange(lastFilledRow + 2, 7).getFormula()) {
-          sheet
-            .getRange(lastFilledRow + 2, 7)
-            .setFormula('=SUM(G' + (lastFilledRow + 1) + ',D' + (lastFilledRow + 2) + ')');
-        }
-        if (!sheet.getRange(lastFilledRow + 2, 8).getFormula()) {
-          sheet
-            .getRange(lastFilledRow + 2, 8)
-            .setFormula('=SUM(H' + (lastFilledRow + 1) + ',E' + (lastFilledRow + 2) + ')');
-        }
+      if (!sheet.getRange(lastFilledRow + 2, 7).getFormula()) {
+        sheet
+          .getRange(lastFilledRow + 2, 7)
+          .setFormula('=SUM(G' + (lastFilledRow + 1) + ',D' + (lastFilledRow + 2) + ')');
+      }
+      if (!sheet.getRange(lastFilledRow + 2, 8).getFormula()) {
+        sheet
+          .getRange(lastFilledRow + 2, 8)
+          .setFormula('=SUM(H' + (lastFilledRow + 1) + ',E' + (lastFilledRow + 2) + ')');
       }
     }
 
@@ -876,6 +932,8 @@ function handleLogSpending_(body) {
       insertedMidSheet: insertedMidSheet,
       writtenRange: "'" + sheetName + "'!A" + writtenRow + ':E' + writtenRow,
       sheetName: sheetName,
+      autoReset: autoReset,
+      closedMonthKey: closedMonthKey,
       closedTotals: closedTotals,
       state: buildState_(person),
     };

@@ -10,7 +10,7 @@ import type {
   UpdateEntryPayload,
   UpdateOverallPayload,
 } from '../types';
-import { round2, SHEET_NAMES } from './constants';
+import { getPayCycleKey, round2, SHEET_NAMES } from './constants';
 
 const DEMO_STORAGE_KEY = 'finance_logger_demo_v2';
 
@@ -450,35 +450,64 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
   const entries = recomputeRunningTotals(data.entries);
   const baseRow = entries.length > 0 ? entries[0].row : 2;
 
-  let insertIdx = entries.length;
+  let cycleStartIdx = 0;
   for (let i = entries.length - 1; i >= 0; i--) {
-    if (entries[i].date > payload.date) {
-      insertIdx = i;
-    } else {
+    if (entries[i].isCycleStart) {
+      cycleStartIdx = i;
       break;
+    }
+  }
+  const currentCycleKey = entries[cycleStartIdx]
+    ? getPayCycleKey(entries[cycleStartIdx].date)
+    : null;
+  const newCycleKey = getPayCycleKey(payload.date);
+  const autoReset =
+    !payload.startNewCycle &&
+    !payload.skipAutoReset &&
+    Boolean(currentCycleKey && newCycleKey && newCycleKey > currentCycleKey);
+  const effectiveStartNewCycle = Boolean(payload.startNewCycle || autoReset);
+  const effectiveCloseMonth = payload.closeOverallMonth
+    ? payload.closeOverallMonth
+    : autoReset && currentCycleKey
+      ? currentCycleKey
+      : undefined;
+
+  let insertIdx = entries.length;
+  if (!effectiveStartNewCycle) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].date > payload.date) {
+        insertIdx = i;
+      } else {
+        break;
+      }
     }
   }
   const writtenRow = baseRow + insertIdx;
 
   let closedTotals: { individual: number; shared: number } | null = null;
-  if (payload.startNewCycle && insertIdx > 0) {
+  let closedMonthKey: string | null = null;
+  if (effectiveStartNewCycle && insertIdx > 0) {
     const prevEntry = entries[insertIdx - 1];
     closedTotals = {
       individual: prevEntry.runningIndividual,
       shared: prevEntry.runningShared,
     };
-    if (payload.closeOverallMonth) {
-      data.overall = recomputeOverallChain(
-        data.overall.map((m) =>
-          m.monthKey === payload.closeOverallMonth
-            ? {
-                ...m,
-                actualIndividual: closedTotals!.individual,
-                actualShared: closedTotals!.shared,
-              }
-            : m
-        )
-      );
+    if (effectiveCloseMonth) {
+      const hasMonth = data.overall.some((m) => m.monthKey === effectiveCloseMonth);
+      if (hasMonth) {
+        data.overall = recomputeOverallChain(
+          data.overall.map((m) =>
+            m.monthKey === effectiveCloseMonth
+              ? {
+                  ...m,
+                  actualIndividual: closedTotals!.individual,
+                  actualShared: closedTotals!.shared,
+                }
+              : m
+          )
+        );
+        closedMonthKey = effectiveCloseMonth;
+      }
     }
   }
 
@@ -491,7 +520,7 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
     shared: payload.shared && payload.shared > 0 ? round2(payload.shared) : null,
     runningIndividual: 0,
     runningShared: 0,
-    isCycleStart: payload.startNewCycle,
+    isCycleStart: effectiveStartNewCycle,
   };
 
   const combined = [...entries.slice(0, insertIdx), newEntry, ...entries.slice(insertIdx)].map(
@@ -510,6 +539,8 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
     writtenRow,
     writtenRange: `'${sheetName}'!A${writtenRow}:E${writtenRow}`,
     sheetName,
+    autoReset,
+    closedMonthKey,
     closedTotals,
     state: getDemoState(payload.person),
   };

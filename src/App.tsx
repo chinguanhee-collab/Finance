@@ -105,7 +105,7 @@ export function App() {
       setToast({
         message: `Saved to Row ${res.writtenRow}`,
         detail: res.closedTotals
-          ? `New cycle started · closed ${res.closedTotals.individual.toFixed(2)} / ${res.closedTotals.shared.toFixed(2)}`
+          ? `${res.autoReset ? '27th auto-reset' : 'New cycle started'} · closed ${res.closedTotals.individual.toFixed(2)} / ${res.closedTotals.shared.toFixed(2)}`
           : undefined,
         undoRow: res.writtenRow,
       });

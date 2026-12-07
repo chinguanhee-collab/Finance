@@ -226,7 +226,23 @@ const sandbox = {
       getSpreadsheetTimeZone: () => 'Asia/Singapore',
       getSheetByName: (name) => sheetMap[name] || null,
     }),
-    flush: () => {},
+    flush: () => {
+      [spGh, spYz].forEach((sh) => {
+        const maxR = sh.getMaxRows();
+        for (let r = 2; r <= maxR; r++) {
+          for (const [col, amtCol] of [[7, 4], [8, 5]]) {
+            const cell = sh._data.get(r)?.get(col);
+            if (!cell || !cell.f) continue;
+            const m = /^=SUM\([GH](\d+),[DE](\d+)\)$/i.exec(cell.f.replace(/\s+/g, ''));
+            if (m) {
+              const prev = Number(sh._data.get(Number(m[1]))?.get(col)?.v || 0) || 0;
+              const amt = Number(sh._data.get(Number(m[2]))?.get(amtCol)?.v || 0) || 0;
+              cell.v = Math.round((prev + amt + Number.EPSILON) * 100) / 100;
+            }
+          }
+        }
+      });
+    },
   },
   ContentService: {
     MimeType: { JSON: 'application/json' },
@@ -272,10 +288,10 @@ assert.deepEqual(
   }
 );
 
-// 3. Test normal logSpending writes strictly to Row 423 A:E and keeps G423/H423 =SUM formulas intact
+// 3. Test normal same-cycle logSpending writes strictly to Row 423 A:E and keeps G423/H423 =SUM formulas intact
 const logRes = sandbox.handleLogSpending_({
   person: 'gh',
-  date: '2026-12-06',
+  date: '2026-11-05',
   category: 'Food & Beverage',
   item: 'Kopitiam Chicken Rice',
   individual: 6.5,
@@ -424,4 +440,101 @@ for (let i = 0; i < expectedOrder.length; i++) {
   }
 }
 
-console.log('ALL 9 SHEET BRIDGE LOGIC TESTS PASSED!');
+// 10. Test 27th auto-reset:
+// First start a clean 2026-12 cycle on 2026-11-28 (Row 437 = $10)
+const decStartRes = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2026-11-28',
+  category: 'Food & Beverage',
+  item: 'Nov 28 Lunch',
+  individual: 10,
+  shared: null,
+  startNewCycle: true,
+});
+assert.equal(decStartRes.writtenRow, 437);
+assert.equal(sandbox.getPayCycleKey_('2026-11-28'), '2026-12');
+assert.equal(sandbox.getPayCycleKey_('2026-12-26'), '2026-12');
+assert.equal(sandbox.getPayCycleKey_('2026-12-27'), '2027-01');
+assert.equal(sandbox.getPayCycleKey_('2027-01-26'), '2027-01');
+assert.equal(sandbox.getPayCycleKey_('2027-01-27'), '2027-02');
+
+// Logging on 2026-12-26 stays inside 2026-12 cycle (no reset!)
+const dec26Res = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2026-12-26',
+  category: 'Food & Beverage',
+  item: 'Dec 26 Dinner',
+  individual: 15,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(dec26Res.autoReset, false);
+assert.equal(dec26Res.writtenRow, 438);
+assert.equal(spGh._data.get(438).get(7).f, '=SUM(G437,D438)');
+
+// 11. Logging on 2026-12-27 (even with startNewCycle: false!) auto-resets into 2027-01 and closes 2026-12 in Overall (gh) Row 21!
+const dec27FirstRes = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2026-12-27',
+  category: 'Food & Beverage',
+  item: 'Dec 27 Breakfast',
+  individual: 8.5,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(dec27FirstRes.autoReset, true, 'First entry on 27th must auto-reset');
+assert.equal(dec27FirstRes.closedMonthKey, '2026-12');
+assert.equal(dec27FirstRes.writtenRow, 439);
+assert.equal(spGh._data.get(439).get(7).v, 8.5, 'Auto-reset row sets G439 to plain 8.5');
+assert.equal(spGh._data.get(439).get(7).f, '', 'Auto-reset row clears =SUM on G439');
+assert.equal(spGh._data.get(440).get(7).f, '=SUM(G439,D440)', 'Next row 440 resumes =SUM');
+assert.equal(ovGh._data.get(21).get(8).v, 25, 'Overall (gh) Dec 2026 H21 receives closed 10+15=25');
+assert.equal(ovGh._data.get(21).get(12).v, 0, 'Overall (gh) Dec 2026 L21 receives closed 0');
+
+// 12. Logging a SECOND entry on the same 2026-12-27 must NOT reset again!
+const dec27SecondRes = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2026-12-27',
+  category: 'Food & Beverage',
+  item: 'Dec 27 Coffee',
+  individual: 4.5,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(dec27SecondRes.autoReset, false, 'Second entry on 27th must NOT reset again');
+assert.equal(dec27SecondRes.writtenRow, 440);
+assert.equal(spGh._data.get(440).get(7).f, '=SUM(G439,D440)');
+
+// 13. Skip Jan 27 (log 2027-01-28 -> auto-resets to 2027-02), then backdate 2027-01-27 -> stays in 2027-02, sorts to front, keeps reset!
+const jan28Res = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2027-01-28',
+  category: 'Food & Beverage',
+  item: 'Jan 28 Lunch',
+  individual: 12,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(jan28Res.autoReset, true, '2027-01-28 auto-resets into 2027-02 when 27th had no entries');
+assert.equal(jan28Res.writtenRow, 441);
+assert.equal(spGh._data.get(441).get(7).v, 12);
+assert.equal(spGh._data.get(441).get(7).f, '');
+
+const jan27BackdatedRes = sandbox.handleLogSpending_({
+  person: 'gh',
+  date: '2027-01-27',
+  category: 'Food & Beverage',
+  item: 'Jan 27 Forgotten',
+  individual: 6,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(jan27BackdatedRes.autoReset, false, 'Backdated 27th stays in 2027-02 cycle');
+assert.equal(jan27BackdatedRes.writtenRow, 441, '2027-01-27 sorts ahead of 2027-01-28 at Row 441');
+assert.equal(spGh._data.get(441).get(3).v, 'Jan 27 Forgotten');
+assert.equal(spGh._data.get(441).get(7).v, 6, 'Cycle reset moves cleanly to 2027-01-27 at Row 441');
+assert.equal(spGh._data.get(441).get(7).f, '');
+assert.equal(spGh._data.get(442).get(3).v, 'Jan 28 Lunch');
+assert.equal(spGh._data.get(442).get(7).f, '=SUM(G441,D442)', '2027-01-28 at Row 442 uses =SUM');
+
+console.log('ALL 13 SHEET BRIDGE LOGIC TESTS PASSED!');

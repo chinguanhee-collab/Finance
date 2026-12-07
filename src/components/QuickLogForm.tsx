@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, RotateCcw, Sparkles } from 'lucide-react';
-import { formatMoney, getCurrentMonthKey, getLocalIsoDate, round2 } from '../lib/constants';
+import {
+  formatMoney,
+  formatMonthKeyLabel,
+  getCurrentMonthKey,
+  getLocalIsoDate,
+  getPayCycleKey,
+  round2,
+} from '../lib/constants';
 import {
   loadLearnedItems,
   mergeSuggestions,
@@ -247,8 +254,15 @@ export function QuickLogForm({
         item: cleanItem,
         individual: validInd,
         shared: validSha,
-        startNewCycle,
-        closeOverallMonth: startNewCycle && syncOverall ? closeMonthKey : undefined,
+        startNewCycle: startNewCycle || isAutoReset,
+        closeOverallMonth:
+          startNewCycle || isAutoReset
+            ? syncOverall
+              ? isAutoReset && currentCycleKey
+                ? currentCycleKey
+                : closeMonthKey
+              : undefined
+            : undefined,
       });
       const updatedLearned = rememberItem(
         state.person,
@@ -271,7 +285,12 @@ export function QuickLogForm({
 
   const nextRow = state.nextRow;
   const latestDate = state.recentEntries[0]?.date || '';
-  const isBackdated = Boolean(latestDate && date && date < latestDate);
+  const currentCycleKey = getPayCycleKey(state.currentCycle.startDate);
+  const selectedCycleKey = getPayCycleKey(date);
+  const isAutoReset = Boolean(
+    currentCycleKey && selectedCycleKey && selectedCycleKey > currentCycleKey
+  );
+  const isBackdated = Boolean(!isAutoReset && latestDate && date && date < latestDate);
 
   const typedMoneyIn = parseFloat(moneyInStr);
   const hasTypedMoneyIn = !Number.isNaN(typedMoneyIn) && typedMoneyIn > 0;
@@ -683,57 +702,90 @@ export function QuickLogForm({
               </div>
             </div>
 
-            {/* Quiet Cycle Reset Toggle */}
-            <div>
-              <button
-                type="button"
-                onClick={() => setStartNewCycle((v) => !v)}
-                className={`inline-flex items-center gap-1.5 text-xs font-medium transition ${
-                  startNewCycle ? 'text-indigo-700' : 'text-zinc-400 hover:text-zinc-700'
-                }`}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>
-                  {startNewCycle ? 'Starting new pay cycle on this entry' : 'Start new pay cycle'}
-                </span>
-              </button>
-
-              {startNewCycle && (
-                <div className="mt-2.5 space-y-2 rounded-xl bg-stone-50 p-3 text-xs text-zinc-600">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span>Closing totals:</span>
-                    <span className="font-mono-num font-medium text-zinc-900">
-                      {formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
-                      {formatMoney(state.currentCycle.totalShared, true)}
-                    </span>
-                  </div>
-
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={syncOverall}
-                      onChange={(e) => setSyncOverall(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-stone-300 text-zinc-900"
-                    />
-                    <span>Sync closing totals to {state.overallSheet}</span>
-                  </label>
-
-                  {syncOverall && (
-                    <select
-                      value={closeMonthKey}
-                      onChange={(e) => setCloseMonthKey(e.target.value)}
-                      className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900"
-                    >
-                      {state.overallMonths.map((m) => (
-                        <option key={m.monthKey} value={m.monthKey}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+            {/* Auto 27th Reset Notice OR Quiet Manual Cycle Reset Toggle */}
+            {isAutoReset ? (
+              <div className="space-y-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 text-xs text-indigo-950">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-800">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    27th auto-reset
+                  </span>
+                  <span className="font-mono-num text-[11px] font-medium text-indigo-700">
+                    {formatMonthKeyLabel(selectedCycleKey)} cycle
+                  </span>
                 </div>
-              )}
-            </div>
+                <p className="text-[11px] text-indigo-900/80">
+                  Closes <strong>{formatMonthKeyLabel(currentCycleKey)}</strong> (
+                  <span className="font-mono-num">
+                    {formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
+                    {formatMoney(state.currentCycle.totalShared, true)}
+                  </span>
+                  ) and starts fresh on Row {nextRow}.
+                </p>
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-indigo-900">
+                  <input
+                    type="checkbox"
+                    checked={syncOverall}
+                    onChange={(e) => setSyncOverall(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-indigo-300 text-indigo-700"
+                  />
+                  <span>
+                    Save {formatMonthKeyLabel(currentCycleKey)} totals to {state.overallSheet}
+                  </span>
+                </label>
+              </div>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setStartNewCycle((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-medium transition ${
+                    startNewCycle ? 'text-indigo-700' : 'text-zinc-400 hover:text-zinc-700'
+                  }`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>
+                    {startNewCycle ? 'Starting new pay cycle on this entry' : 'Start new pay cycle'}
+                  </span>
+                </button>
+
+                {startNewCycle && (
+                  <div className="mt-2.5 space-y-2 rounded-xl bg-stone-50 p-3 text-xs text-zinc-600">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span>Closing totals:</span>
+                      <span className="font-mono-num font-medium text-zinc-900">
+                        {formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
+                        {formatMoney(state.currentCycle.totalShared, true)}
+                      </span>
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={syncOverall}
+                        onChange={(e) => setSyncOverall(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-stone-300 text-zinc-900"
+                      />
+                      <span>Sync closing totals to {state.overallSheet}</span>
+                    </label>
+
+                    {syncOverall && (
+                      <select
+                        value={closeMonthKey}
+                        onChange={(e) => setCloseMonthKey(e.target.value)}
+                        className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900"
+                      >
+                        {state.overallMonths.map((m) => (
+                          <option key={m.monthKey} value={m.monthKey}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {formError && (
               <div className="rounded-xl bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
@@ -749,7 +801,7 @@ export function QuickLogForm({
               >
                 {submitting
                   ? 'Saving...'
-                  : startNewCycle
+                  : startNewCycle || isAutoReset
                     ? 'Start New Cycle & Add'
                     : 'Add Spending'}
               </button>

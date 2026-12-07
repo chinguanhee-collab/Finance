@@ -103,6 +103,7 @@ export interface LogSpendingPayload {
   individual: number | null;
   shared: number | null;
   startNewCycle: boolean;
+  skipAutoReset?: boolean;
   closeOverallMonth?: string; // YYYY-MM
 }
 
@@ -129,6 +130,8 @@ export interface LogResult {
   writtenRow: number;
   writtenRange: string;
   sheetName: string;
+  autoReset?: boolean;
+  closedMonthKey?: string | null;
   closedTotals?: { individual: number; shared: number } | null;
   state: SheetState;
 }
