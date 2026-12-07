@@ -93,41 +93,43 @@ export function RecentLogs({
             </button>
           )
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-0 flex-1 sm:flex-initial">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-44">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search..."
-                className="min-h-[38px] w-full rounded-xl border border-stone-200 bg-stone-50/60 py-1.5 pr-3 pl-8 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:w-44 sm:text-xs"
+                className="min-h-[40px] w-full rounded-xl border border-stone-200 bg-stone-50/60 py-1.5 pr-3 pl-8 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
               />
             </div>
-            <select
-              value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
-              className="min-h-[38px] rounded-xl border border-stone-200 bg-stone-50/60 px-2.5 py-1.5 text-base font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-xs"
-            >
-              <option value="ALL">All Categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            {onSortByDate && (
-              <button
-                type="button"
-                onClick={onSortByDate}
-                disabled={sorting}
-                title="Sort current cycle by date"
-                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-stone-50 hover:text-zinc-900 disabled:opacity-50"
+            <div className="flex items-center gap-2">
+              <select
+                value={catFilter}
+                onChange={(e) => setCatFilter(e.target.value)}
+                className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50/60 px-2.5 py-1.5 text-base font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:flex-initial sm:text-xs"
               >
-                <ArrowUpDown className={`h-3.5 w-3.5 text-zinc-500 ${sorting ? 'animate-pulse' : ''}`} />
-                <span>{sorting ? 'Sorting...' : 'Sort by Date'}</span>
-              </button>
-            )}
+                <option value="ALL">All Categories</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              {onSortByDate && (
+                <button
+                  type="button"
+                  onClick={onSortByDate}
+                  disabled={sorting}
+                  title="Sort current cycle by date"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-stone-50 hover:text-zinc-900 disabled:opacity-50 sm:min-h-0 sm:px-2.5"
+                >
+                  <ArrowUpDown className={`h-3.5 w-3.5 text-zinc-500 ${sorting ? 'animate-pulse' : ''}`} />
+                  <span>{sorting ? 'Sorting...' : 'Sort by Date'}</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

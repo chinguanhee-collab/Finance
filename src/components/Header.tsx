@@ -80,19 +80,19 @@ export function Header({
             wide ? 'max-w-4xl' : 'max-w-xl'
           }`}
         >
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <img
               src="./icons/icon-192.png"
               alt="Finance logo"
               className="h-7 w-7 shrink-0 rounded-lg shadow-2xs"
             />
-            <h1 className="truncate text-base font-semibold tracking-tight text-zinc-900">
+            <h1 className="shrink-0 text-base font-semibold tracking-tight text-zinc-900">
               Finance
             </h1>
             <button
               type="button"
               onClick={onOpenSetup}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium transition sm:px-2.5 ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition sm:gap-1.5 sm:px-2.5 ${
                 isLive
                   ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                   : 'bg-amber-100/70 text-amber-800 hover:bg-amber-100'
@@ -114,7 +114,7 @@ export function Header({
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
             {/* Profile Switcher */}
             <div
               className="inline-flex rounded-xl border border-stone-200/90 bg-white p-0.5"
@@ -128,7 +128,7 @@ export function Header({
                     key={p}
                     type="button"
                     onClick={() => onChangePerson(p)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold uppercase tracking-wide transition ${
+                    className={`rounded-lg px-2 py-1 text-xs font-semibold uppercase tracking-wide transition sm:px-2.5 ${
                       active
                         ? 'bg-zinc-900 text-white'
                         : 'text-zinc-500 hover:text-zinc-900'
@@ -146,7 +146,7 @@ export function Header({
                 onClick={installPrompt ? handleInstallPrompt : () => setInstallModalOpen(true)}
                 title="Install Finance app"
                 aria-label="Install Finance app"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-emerald-700 transition hover:bg-emerald-50"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-emerald-700 transition hover:bg-emerald-50 sm:h-9 sm:w-9"
               >
                 <Download className="h-4 w-4" />
               </button>
@@ -158,7 +158,7 @@ export function Header({
               disabled={loading}
               title="Sync from sheet"
               aria-label="Sync from sheet"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-white hover:text-zinc-900 disabled:opacity-50"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-white hover:text-zinc-900 disabled:opacity-50 sm:h-9 sm:w-9"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -191,7 +191,7 @@ export function Header({
               onClick={onOpenSetup}
               title="Sheet connection settings"
               aria-label="Sheet connection settings"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-white hover:text-zinc-900"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-zinc-500 transition hover:bg-white hover:text-zinc-900 sm:h-9 sm:w-9"
             >
               <Settings2 className="h-4 w-4" />
             </button>

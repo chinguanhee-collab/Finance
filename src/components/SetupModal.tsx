@@ -81,7 +81,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
       aria-labelledby="setup-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-xs"
     >
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-x-hidden overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-100 bg-white px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-emerald-400">
@@ -170,7 +170,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
               </li>
               <li>
                 Click <strong>Deploy</strong>, authorize spreadsheet access, and copy the{' '}
-                <strong>Web app URL</strong> (<code className="font-mono-num">https://script.google.com/macros/s/.../exec</code>).
+                <strong>Web app URL</strong> (<code className="font-mono-num break-all">https://script.google.com/macros/s/.../exec</code>).
               </li>
             </ol>
           </div>

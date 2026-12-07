@@ -555,7 +555,7 @@ export function QuickLogForm({
                     setItem(e.target.value);
                     setShowSuggestions(true);
                   }}
-                  placeholder="Item or place (e.g. Kopitiam, Simply Go)"
+                  placeholder="Item or place (e.g. Kopitiam)"
                   className="min-h-[44px] w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-base text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
                 />
               </div>
@@ -645,40 +645,42 @@ export function QuickLogForm({
             </div>
 
             {/* Compact Date Row */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <div className="relative min-w-0 flex-1">
-                <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+            <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
+              <div className="relative min-w-[148px] flex-1">
+                <Calendar className="pointer-events-none absolute top-1/2 left-3 hidden h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 sm:block" />
                 <input
                   id="spend-date"
                   type="date"
                   aria-label="Date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="font-mono-num min-h-[42px] w-full min-w-0 rounded-xl border border-stone-200/90 bg-white py-2 pr-2.5 pl-8.5 text-base font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none sm:text-xs"
+                  className="font-mono-num min-h-[42px] w-full min-w-0 rounded-xl border border-stone-200/90 bg-white py-2 pr-2 pl-2.5 text-sm font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none sm:pl-8.5 sm:text-xs"
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => setDate(getLocalIsoDate(0))}
-                className={`shrink-0 rounded-xl px-2.5 py-2.5 text-xs font-medium transition sm:px-3 sm:py-2 ${
-                  date === getLocalIsoDate(0)
-                    ? 'bg-stone-200/80 text-zinc-900'
-                    : 'text-zinc-500 hover:bg-stone-100'
-                }`}
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={() => setDate(getLocalIsoDate(-1))}
-                className={`shrink-0 rounded-xl px-2.5 py-2.5 text-xs font-medium transition sm:px-3 sm:py-2 ${
-                  date === getLocalIsoDate(-1)
-                    ? 'bg-stone-200/80 text-zinc-900'
-                    : 'text-zinc-500 hover:bg-stone-100'
-                }`}
-              >
-                Yesterday
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDate(getLocalIsoDate(0))}
+                  className={`shrink-0 rounded-xl px-2.5 py-2.5 text-xs font-medium transition sm:px-3 sm:py-2 ${
+                    date === getLocalIsoDate(0)
+                      ? 'bg-stone-200/80 text-zinc-900'
+                      : 'text-zinc-500 hover:bg-stone-100'
+                  }`}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDate(getLocalIsoDate(-1))}
+                  className={`shrink-0 rounded-xl px-2.5 py-2.5 text-xs font-medium transition sm:px-3 sm:py-2 ${
+                    date === getLocalIsoDate(-1)
+                      ? 'bg-stone-200/80 text-zinc-900'
+                      : 'text-zinc-500 hover:bg-stone-100'
+                  }`}
+                >
+                  Yesterday
+                </button>
+              </div>
             </div>
 
             {/* Quiet Cycle Reset Toggle */}
