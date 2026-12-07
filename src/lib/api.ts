@@ -52,6 +52,26 @@ export function saveConfig(config: ConnectionConfig): void {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 20000;
+
+async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You appear to be offline. Connect to the internet to sync with Google Sheets.');
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out after 20s. Please check your connection and try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchGasGet<T>(config: ConnectionConfig, params: Record<string, string>): Promise<T> {
   const url = new URL(config.scriptUrl.trim());
   url.searchParams.set('token', config.secret);
@@ -59,7 +79,7 @@ async function fetchGasGet<T>(config: ConnectionConfig, params: Record<string, s
     url.searchParams.set(k, v);
   }
 
-  const res = await fetch(url.toString(), {
+  const res = await fetchWithTimeout(url.toString(), {
     method: 'GET',
     redirect: 'follow',
   });
@@ -78,7 +98,7 @@ async function fetchGasPost<T>(
   payload: Record<string, unknown>
 ): Promise<T> {
   // IMPORTANT: text/plain avoids CORS preflight OPTIONS requests that Google Apps Script rejects.
-  const res = await fetch(config.scriptUrl.trim(), {
+  const res = await fetchWithTimeout(config.scriptUrl.trim(), {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ ...payload, secret: config.secret }),

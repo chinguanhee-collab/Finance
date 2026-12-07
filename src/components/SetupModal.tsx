@@ -22,7 +22,19 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
   const [testError, setTestError] = useState<string | null>(null);
 
   const handleCopyCode = async () => {
-    await navigator.clipboard.writeText(APPS_SCRIPT_CODE);
+    try {
+      await navigator.clipboard.writeText(APPS_SCRIPT_CODE);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = APPS_SCRIPT_CODE;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -63,15 +75,20 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-100 bg-white px-6 py-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="setup-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-xs"
+    >
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-100 bg-white px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-emerald-400">
               <Plug className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-zinc-900">
+              <h2 id="setup-modal-title" className="text-base font-semibold text-zinc-900">
                 Connect Your Finance Google Sheet
               </h2>
               <p className="text-xs text-zinc-500">
@@ -170,7 +187,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
                 value={scriptUrl}
                 onChange={(e) => setScriptUrl(e.target.value)}
                 placeholder="https://script.google.com/macros/s/.../exec"
-                className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
               />
             </div>
 
@@ -183,7 +200,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
                 placeholder="Your PIN"
-                className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
               />
             </div>
 
@@ -196,7 +213,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
                 value={sheetUrl}
                 onChange={(e) => setSheetUrl(e.target.value)}
                 placeholder="https://docs.google.com/spreadsheets/d/..."
-                className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
               />
             </div>
 

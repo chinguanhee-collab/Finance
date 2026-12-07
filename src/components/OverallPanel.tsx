@@ -64,7 +64,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
               <select
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                className="min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
               >
                 {state.overallMonths.map((m) => (
                   <option key={m.monthKey} value={m.monthKey}>
@@ -83,7 +83,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
                 value={moneyInStr}
                 onChange={(e) => setMoneyInStr(e.target.value)}
                 placeholder="0.00"
-                className="font-mono-num w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-semibold text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
               />
             </div>
 
@@ -127,7 +127,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
                   value={actIndStr}
                   onChange={(e) => setActIndStr(e.target.value)}
                   placeholder="Optional"
-                  className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                  className="font-mono-num min-h-[40px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
                 />
               </div>
               <div>
@@ -141,7 +141,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
                   value={actShaStr}
                   onChange={(e) => setActShaStr(e.target.value)}
                   placeholder="Optional"
-                  className="font-mono-num w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                  className="font-mono-num min-h-[40px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
                 />
               </div>
               <div className="flex items-end">
@@ -171,7 +171,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
           <table className="w-full text-left text-xs">
             <thead className="border-b border-stone-100 text-[11px] font-medium text-zinc-400">
               <tr>
-                <th className="px-4 py-3 font-medium">Month</th>
+                <th className="sticky left-0 z-10 bg-white px-4 py-3 font-medium">Month</th>
                 <th className="px-3 py-3 text-right font-medium">Money In</th>
                 <th className="px-3 py-3 text-right font-medium">Spent</th>
                 <th className="px-3 py-3 text-right font-medium">Balance</th>
@@ -190,7 +190,9 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
                     m.monthKey === selectedMonth ? 'bg-stone-50' : ''
                   }`}
                 >
-                  <td className="px-4 py-3 font-medium text-zinc-900">{m.label}</td>
+                  <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-3 font-medium text-zinc-900">
+                    {m.label}
+                  </td>
                   <td className="font-mono-num px-3 py-3 text-right font-medium text-zinc-900">
                     {formatMoney(m.moneyIn, true)}
                   </td>

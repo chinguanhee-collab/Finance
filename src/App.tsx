@@ -47,6 +47,20 @@ export function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const refresh = useCallback(
     async (targetPerson = person, targetConfig = config) => {
@@ -181,7 +195,7 @@ export function App() {
   const isWide = activeTab === 'overall';
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] pb-20 text-zinc-900">
+    <div className="min-h-[100dvh] bg-[#F8F7F4] pb-[calc(5rem+env(safe-area-inset-bottom))] text-zinc-900">
       <Header
         person={person}
         onChangePerson={handleChangePerson}
@@ -193,10 +207,15 @@ export function App() {
       />
 
       <main
-        className={`mx-auto space-y-4 px-4 pt-5 transition-all ${
+        className={`mx-auto space-y-4 px-3 pt-4 transition-all sm:px-4 sm:pt-5 ${
           isWide ? 'max-w-4xl' : 'max-w-xl'
         }`}
       >
+        {isOffline && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800">
+            You are offline — reconnect to sync with your live Google Sheet.
+          </div>
+        )}
         {errorBanner && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
             <span>{errorBanner}</span>
@@ -277,7 +296,7 @@ export function App() {
 
       {/* Clean Toast without clipping */}
       {toast && (
-        <div className="fixed right-4 bottom-4 left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-xs text-white shadow-xl sm:left-auto">
+        <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-xs text-white shadow-xl sm:left-auto">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <div>

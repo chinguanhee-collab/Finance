@@ -286,7 +286,7 @@ export function QuickLogForm({
     <section className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs sm:p-6">
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Clean 3-tab pill (Individual | Shared | Money In) + quiet Split toggle */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-xl bg-stone-100 p-1">
             <button
               type="button"
@@ -294,7 +294,7 @@ export function QuickLogForm({
                 setFormError(null);
                 setMode('individual');
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                 mode === 'individual' || mode === 'both'
                   ? 'bg-white text-zinc-900 shadow-2xs'
                   : 'text-zinc-500 hover:text-zinc-800'
@@ -308,7 +308,7 @@ export function QuickLogForm({
                 setFormError(null);
                 setMode('shared');
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                 mode === 'shared'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-zinc-500 hover:text-zinc-800'
@@ -322,7 +322,7 @@ export function QuickLogForm({
                 setFormError(null);
                 setMode('money_in');
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                 mode === 'money_in'
                   ? 'bg-white text-emerald-700 shadow-2xs'
                   : 'text-zinc-500 hover:text-zinc-800'
@@ -386,7 +386,7 @@ export function QuickLogForm({
                 id="money-in-month"
                 value={selectedMoneyInMonth?.monthKey || ''}
                 onChange={(e) => setMoneyInMonthKey(e.target.value)}
-                className="w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-base font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
               >
                 {state.overallMonths.map((m) => (
                   <option key={m.monthKey} value={m.monthKey}>
@@ -556,11 +556,33 @@ export function QuickLogForm({
                     setShowSuggestions(true);
                   }}
                   placeholder="Item or place (e.g. Kopitiam, Simply Go)"
-                  className="w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-sm text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-base text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
                 />
+              </div>
 
-                {showSuggestions && filteredSuggestions.length > 0 && (
-                  <div className="absolute z-20 mt-1.5 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg">
+              {showAutocorrectPill && topSuggestion && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applySuggestion(topSuggestion)}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0 text-emerald-600" />
+                  <span className="truncate">
+                    {topSuggestion.matchKind === 'typo' || topSuggestion.matchKind === 'fuzzy'
+                      ? 'Autocorrect to'
+                      : 'Complete'}{' '}
+                    &ldquo;{topSuggestion.item}&rdquo;
+                  </span>
+                  <kbd className="hidden rounded bg-white/80 px-1 py-0.2 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70 sm:inline-block">
+                    Tab
+                  </kbd>
+                </button>
+              )}
+
+              {showSuggestions && filteredSuggestions.length > 0 && (
+                <div className="relative">
+                  <div className="absolute z-20 mt-0.5 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg">
                     {filteredSuggestions.map((s, idx) => {
                       const isActive = idx === activeSugIdx;
                       const isTypoOrFuzzy = s.matchKind === 'typo' || s.matchKind === 'fuzzy';
@@ -568,11 +590,9 @@ export function QuickLogForm({
                         <button
                           key={s.item}
                           type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            applySuggestion(s);
-                          }}
-                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => applySuggestion(s)}
+                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs transition ${
                             isActive ? 'bg-stone-100' : 'hover:bg-stone-100'
                           }`}
                         >
@@ -599,29 +619,7 @@ export function QuickLogForm({
                       );
                     })}
                   </div>
-                )}
-              </div>
-
-              {showAutocorrectPill && topSuggestion && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applySuggestion(topSuggestion);
-                  }}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-medium text-emerald-800 transition hover:bg-emerald-100"
-                >
-                  <Sparkles className="h-3 w-3 shrink-0 text-emerald-600" />
-                  <span className="truncate">
-                    {topSuggestion.matchKind === 'typo' || topSuggestion.matchKind === 'fuzzy'
-                      ? 'Autocorrect to'
-                      : 'Complete'}{' '}
-                    &ldquo;{topSuggestion.item}&rdquo;
-                  </span>
-                  <kbd className="rounded bg-white/80 px-1 py-0.2 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
-                    Tab
-                  </kbd>
-                </button>
+                </div>
               )}
             </div>
 
@@ -634,7 +632,7 @@ export function QuickLogForm({
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    className={`rounded-full px-3 py-2 text-xs font-medium transition sm:py-1.5 ${
                       selected
                         ? 'bg-zinc-900 text-white'
                         : 'bg-stone-100 text-zinc-600 hover:bg-stone-200/70 hover:text-zinc-900'
@@ -647,8 +645,8 @@ export function QuickLogForm({
             </div>
 
             {/* Compact Date Row */}
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="relative min-w-0 flex-1">
                 <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                 <input
                   id="spend-date"
@@ -656,13 +654,13 @@ export function QuickLogForm({
                   aria-label="Date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="font-mono-num w-full rounded-xl border border-stone-200/90 bg-white py-2 pr-3 pl-8.5 text-xs font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none"
+                  className="font-mono-num min-h-[42px] w-full min-w-0 rounded-xl border border-stone-200/90 bg-white py-2 pr-2.5 pl-8.5 text-base font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none sm:text-xs"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setDate(getLocalIsoDate(0))}
-                className={`rounded-xl px-3 py-2 text-xs font-medium transition ${
+                className={`shrink-0 rounded-xl px-2.5 py-2.5 text-xs font-medium transition sm:px-3 sm:py-2 ${
                   date === getLocalIsoDate(0)
                     ? 'bg-stone-200/80 text-zinc-900'
                     : 'text-zinc-500 hover:bg-stone-100'
@@ -673,7 +671,7 @@ export function QuickLogForm({
               <button
                 type="button"
                 onClick={() => setDate(getLocalIsoDate(-1))}
-                className={`rounded-xl px-3 py-2 text-xs font-medium transition ${
+                className={`shrink-0 rounded-xl px-2.5 py-2.5 text-xs font-medium transition sm:px-3 sm:py-2 ${
                   date === getLocalIsoDate(-1)
                     ? 'bg-stone-200/80 text-zinc-900'
                     : 'text-zinc-500 hover:bg-stone-100'

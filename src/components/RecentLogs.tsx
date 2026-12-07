@@ -94,20 +94,20 @@ export function RecentLogs({
           )
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-initial">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search..."
-                className="w-36 rounded-xl border border-stone-200 bg-stone-50/60 py-1.5 pr-3 pl-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-none sm:w-44"
+                className="min-h-[38px] w-full rounded-xl border border-stone-200 bg-stone-50/60 py-1.5 pr-3 pl-8 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:w-44 sm:text-xs"
               />
             </div>
             <select
               value={catFilter}
               onChange={(e) => setCatFilter(e.target.value)}
-              className="rounded-xl border border-stone-200 bg-stone-50/60 px-2.5 py-1.5 text-xs font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none"
+              className="min-h-[38px] rounded-xl border border-stone-200 bg-stone-50/60 px-2.5 py-1.5 text-base font-medium text-zinc-700 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-xs"
             >
               <option value="ALL">All Categories</option>
               {CATEGORIES.map((c) => (
@@ -159,12 +159,12 @@ export function RecentLogs({
                       type="date"
                       value={editDate}
                       onChange={(e) => setEditDate(e.target.value)}
-                      className="font-mono-num rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="font-mono-num min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                     />
                     <select
                       value={editCat}
                       onChange={(e) => setEditCat(e.target.value)}
-                      className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                     >
                       {CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -178,24 +178,26 @@ export function RecentLogs({
                     value={editItem}
                     onChange={(e) => setEditItem(e.target.value)}
                     placeholder="Item or place"
-                    className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                    className="min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="number"
                       step="0.01"
+                      inputMode="decimal"
                       value={editInd}
                       onChange={(e) => setEditInd(e.target.value)}
                       placeholder="Individual $"
-                      className="font-mono-num w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="font-mono-num min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                     />
                     <input
                       type="number"
                       step="0.01"
+                      inputMode="decimal"
                       value={editSha}
                       onChange={(e) => setEditSha(e.target.value)}
                       placeholder="Shared $"
-                      className="font-mono-num w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="font-mono-num min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                     />
                   </div>
                   <div className="flex justify-end gap-2">
@@ -268,7 +270,8 @@ export function RecentLogs({
                       type="button"
                       onClick={() => startEdit(entry)}
                       title={`Edit Row ${entry.row}`}
-                      className="rounded-lg p-1.5 text-zinc-300 transition group-hover:text-zinc-500 hover:bg-stone-200/70 hover:text-zinc-900"
+                      aria-label={`Edit Row ${entry.row}`}
+                      className="rounded-lg p-2 text-zinc-400 transition sm:p-1.5 sm:text-zinc-300 sm:group-hover:text-zinc-500 hover:bg-stone-200/70 hover:text-zinc-900"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -282,14 +285,14 @@ export function RecentLogs({
                             onDeleteLastEntry(entry.row);
                             setConfirmDeleteRow(null);
                           }}
-                          className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                         >
                           Delete
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteRow(null)}
-                          className="rounded-lg p-1 text-zinc-400 hover:text-zinc-700"
+                          className="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-700"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -299,7 +302,8 @@ export function RecentLogs({
                         type="button"
                         onClick={() => setConfirmDeleteRow(entry.row)}
                         title={`Delete Row ${entry.row}`}
-                        className="rounded-lg p-1.5 text-zinc-300 transition group-hover:text-zinc-500 hover:bg-rose-50 hover:text-rose-600"
+                        aria-label={`Delete Row ${entry.row}`}
+                        className="rounded-lg p-2 text-zinc-400 transition sm:p-1.5 sm:text-zinc-300 sm:group-hover:text-zinc-500 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
