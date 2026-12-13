@@ -127,7 +127,7 @@ export function RecentLogs({
                   onClick={onSortByDate}
                   disabled={sorting}
                   title="Sort current cycle by date"
-                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-stone-50 hover:text-zinc-900 disabled:opacity-50 sm:min-h-0 sm:px-2.5"
+                  className="fl-tactile inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-stone-50 hover:text-zinc-900 disabled:opacity-50 sm:min-h-0 sm:px-2.5"
                 >
                   <ArrowUpDown className={`h-3.5 w-3.5 text-zinc-500 ${sorting ? 'animate-pulse' : ''}`} />
                   <span>{sorting ? 'Sorting...' : 'Sort by Date'}</span>
@@ -150,7 +150,7 @@ export function RecentLogs({
 
             if (isEditingThis) {
               return (
-                <div key={entry.row} className="space-y-2.5 bg-stone-50/80 p-4">
+                <div key={entry.row} className="fl-expand-in space-y-2.5 bg-stone-50/80 p-4">
                   <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
                     <span className="font-mono-num">Edit Row {entry.row}</span>
                     <button
@@ -285,7 +285,7 @@ export function RecentLogs({
                 </button>
 
                 {isExpanded && (
-                  <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-stone-100/80 px-4 py-2 sm:px-5">
+                  <div className="fl-expand-in flex flex-wrap items-center justify-end gap-1.5 border-t border-stone-100/80 px-4 py-2 sm:px-5">
                     {onRepeatEntry && (
                       <button
                         type="button"
@@ -293,7 +293,7 @@ export function RecentLogs({
                           setExpandedRow(null);
                           onRepeatEntry(entry);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 ring-1 ring-stone-200 transition hover:bg-stone-100 hover:text-zinc-900"
+                        className="fl-tactile inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 ring-1 ring-stone-200 hover:bg-stone-100 hover:text-zinc-900"
                       >
                         <RotateCw className="h-3 w-3 text-emerald-600" />
                         <span>Log again</span>
@@ -305,7 +305,7 @@ export function RecentLogs({
                       onClick={() => startEdit(entry)}
                       title={`Edit Row ${entry.row}`}
                       aria-label={`Edit Row ${entry.row}`}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 ring-1 ring-stone-200 transition hover:bg-stone-100 hover:text-zinc-900"
+                      className="fl-tactile inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 ring-1 ring-stone-200 hover:bg-stone-100 hover:text-zinc-900"
                     >
                       <Pencil className="h-3 w-3" />
                       <span>Edit</span>
@@ -321,7 +321,7 @@ export function RecentLogs({
                             setConfirmDeleteRow(null);
                             setExpandedRow(null);
                           }}
-                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          className="fl-tactile rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                         >
                           Confirm Delete
                         </button>
@@ -339,7 +339,7 @@ export function RecentLogs({
                         onClick={() => setConfirmDeleteRow(entry.row)}
                         title={`Delete Row ${entry.row}`}
                         aria-label={`Delete Row ${entry.row}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 ring-1 ring-rose-200/80 transition hover:bg-rose-50"
+                        className="fl-tactile inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 ring-1 ring-rose-200/80 hover:bg-rose-50"
                       >
                         <Trash2 className="h-3 w-3" />
                         <span>Delete</span>

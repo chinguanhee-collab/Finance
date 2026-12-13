@@ -94,7 +94,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
         </div>
 
         {showEditor && (
-          <form onSubmit={handleSave} className="space-y-3 border-b border-stone-100 bg-stone-50/70 p-4 sm:p-5">
+          <form onSubmit={handleSave} className="fl-expand-in space-y-3 border-b border-stone-100 bg-stone-50/70 p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="flex-1">
                 <label className="mb-1 block text-xs font-medium text-zinc-500">Month</label>

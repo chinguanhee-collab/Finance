@@ -346,9 +346,13 @@ export function App() {
     { id: 'history' as const, label: 'History', icon: Clock },
     { id: 'overall' as const, label: 'Overall', icon: BarChart3 },
   ];
+  const activeTabIdx = Math.max(
+    0,
+    navTabs.findIndex((t) => t.id === activeTab)
+  );
 
   return (
-    <div className="min-h-[100dvh] bg-[#F8F7F4] pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-zinc-900 sm:pb-20">
+    <div className="min-h-[100dvh] bg-[#F8F7F4] pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-zinc-900">
       <Header
         person={person}
         onChangePerson={handleChangePerson}
@@ -382,77 +386,76 @@ export function App() {
           </div>
         )}
 
-        {/* Focused 3-Tab Switcher (Desktop/Tablet) */}
-        <div className="hidden rounded-xl bg-stone-200/60 p-1 sm:inline-flex">
-          {navTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition ${
-                activeTab === tab.id
-                  ? 'bg-white text-zinc-900 shadow-2xs'
-                  : 'text-zinc-500 hover:text-zinc-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
         {activeTab === 'log' && (
-          <div className="space-y-4">
-            <CycleStats state={state} variant="compact" />
-            <QuickLogForm
-              state={state}
-              submitting={submitting}
-              googlePlacesApiKey={config.googlePlacesApiKey}
-              prefill={prefill}
-              onSubmit={handleLogSpending}
-              onLogMoneyIn={handleLogMoneyIn}
-            />
-            <RecentLogs
-              state={state}
-              busyRow={busyRow}
-              limit={5}
-              onViewAll={() => setActiveTab('history')}
-              onRepeatEntry={handleRepeatEntry}
-              onUpdateEntry={handleUpdateEntry}
-              onDeleteLastEntry={handleDeleteLastEntry}
-            />
+          <div key={`log-${person}`} className="space-y-4">
+            <div className="fl-cascade-1">
+              <CycleStats state={state} variant="compact" />
+            </div>
+            <div className="fl-cascade-2">
+              <QuickLogForm
+                state={state}
+                submitting={submitting}
+                googlePlacesApiKey={config.googlePlacesApiKey}
+                prefill={prefill}
+                onSubmit={handleLogSpending}
+                onLogMoneyIn={handleLogMoneyIn}
+              />
+            </div>
+            <div className="fl-cascade-3">
+              <RecentLogs
+                state={state}
+                busyRow={busyRow}
+                limit={5}
+                onViewAll={() => setActiveTab('history')}
+                onRepeatEntry={handleRepeatEntry}
+                onUpdateEntry={handleUpdateEntry}
+                onDeleteLastEntry={handleDeleteLastEntry}
+              />
+            </div>
           </div>
         )}
 
         {activeTab === 'history' && (
-          <div className="space-y-4">
-            <CycleStats state={state} variant="breakdown" />
-            <RecentLogs
-              state={state}
-              busyRow={busyRow}
-              sorting={sorting}
-              onSortByDate={handleSortByDate}
-              onRepeatEntry={handleRepeatEntry}
-              onUpdateEntry={handleUpdateEntry}
-              onDeleteLastEntry={handleDeleteLastEntry}
-            />
+          <div key={`history-${person}`} className="space-y-4">
+            <div className="fl-cascade-1">
+              <CycleStats state={state} variant="breakdown" />
+            </div>
+            <div className="fl-cascade-2">
+              <RecentLogs
+                state={state}
+                busyRow={busyRow}
+                sorting={sorting}
+                onSortByDate={handleSortByDate}
+                onRepeatEntry={handleRepeatEntry}
+                onUpdateEntry={handleUpdateEntry}
+                onDeleteLastEntry={handleDeleteLastEntry}
+              />
+            </div>
           </div>
         )}
 
         {activeTab === 'overall' && (
-          <OverallPanel
-            state={state}
-            submitting={submitting}
-            onUpdateOverall={handleUpdateOverall}
-          />
+          <div key={`overall-${person}`} className="fl-spring-pop">
+            <OverallPanel
+              state={state}
+              submitting={submitting}
+              onUpdateOverall={handleUpdateOverall}
+            />
+          </div>
         )}
       </main>
 
-      {/* Mobile Thumb-Friendly Bottom Tab Bar */}
+      {/* Floating P2 Dark Emerald Pill Task Bar */}
       <nav
         aria-label="Primary navigation"
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-stone-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+        className="pointer-events-none fixed right-0 bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-0 z-30 px-4"
       >
-        <div className="grid grid-cols-3 px-2 py-1.5">
+        <div className="pointer-events-auto relative mx-auto grid max-w-[340px] grid-cols-3 rounded-full bg-[#064E3B] p-1.5 shadow-[0_14px_34px_-8px_rgba(6,78,59,0.55)] ring-1 ring-white/15 backdrop-blur-md">
+          <div
+            aria-hidden="true"
+            className="fl-spring-glide pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/3)] rounded-full bg-white/15 ring-1 ring-[#34D399]/40"
+            style={{ transform: `translateX(${activeTabIdx * 100}%)` }}
+          />
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -460,14 +463,18 @@ export function App() {
               <button
                 key={tab.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-                  isActive
-                    ? 'bg-stone-100 text-zinc-900'
-                    : 'text-zinc-400 hover:text-zinc-700'
+                className={`fl-tactile relative z-10 flex min-h-[42px] items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-semibold transition-colors duration-200 ${
+                  isActive ? 'text-white' : 'text-emerald-100/70 hover:text-white'
                 }`}
               >
-                <Icon className="h-4.5 w-4.5" />
+                <span
+                  key={`${tab.id}-${isActive ? 'active' : 'idle'}`}
+                  className={isActive ? 'fl-icon-pop text-[#34D399]' : ''}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
                 <span>{tab.label}</span>
               </button>
             );
@@ -477,7 +484,7 @@ export function App() {
 
       {/* Clean Auto-Hiding Toast */}
       {toast && (
-        <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-xs text-white shadow-xl sm:bottom-4 sm:left-auto">
+        <div className="fl-toast-in fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-xs text-white shadow-xl">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <div>

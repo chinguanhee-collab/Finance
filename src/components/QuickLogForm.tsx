@@ -705,7 +705,7 @@ export function QuickLogForm({
                     key={chip.item}
                     type="button"
                     onClick={() => applySuggestion(chip, true)}
-                    className="inline-flex max-w-[190px] shrink-0 items-center gap-1 rounded-full border border-stone-200/80 bg-stone-50/90 px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-stone-300 hover:bg-stone-100 active:scale-[0.98]"
+                    className="fl-tactile inline-flex max-w-[190px] shrink-0 items-center gap-1 rounded-full border border-stone-200/80 bg-stone-50/90 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:border-stone-300 hover:bg-stone-100"
                   >
                     <span className="truncate">{chip.item}</span>
                     {chip.lastAmount !== null && (
@@ -885,7 +885,7 @@ export function QuickLogForm({
                     onClick={triggerAtPlaceSearch}
                     title="Find nearby shop (@)"
                     aria-label="Find nearby shop"
-                    className={`inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                    className={`fl-tactile inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold ${
                       atParse.active
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-stone-100 text-zinc-600 hover:bg-emerald-50 hover:text-emerald-700'
@@ -899,7 +899,7 @@ export function QuickLogForm({
 
               {atParse.active && showSuggestions && (
                 <div className="relative">
-                  <div className="absolute z-20 mt-0.5 max-h-64 w-full overflow-x-hidden overflow-y-auto rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg">
+                  <div className="fl-expand-in absolute z-20 mt-0.5 max-h-64 w-full overflow-x-hidden overflow-y-auto rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg">
                     <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-stone-100 px-2 pb-1.5 text-[11px] text-zinc-500">
                       <div className="flex min-w-0 items-center gap-1.5">
                         {locStatus === 'ready' ? (
@@ -1033,7 +1033,7 @@ export function QuickLogForm({
 
               {showSuggestions && filteredSuggestions.length > 0 && (
                 <div className="relative">
-                  <div className="absolute z-20 mt-0.5 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg">
+                  <div className="fl-expand-in absolute z-20 mt-0.5 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg">
                     {filteredSuggestions.map((s, idx) => {
                       const isActive = idx === activeSugIdx;
                       const isTypoOrFuzzy = s.matchKind === 'typo' || s.matchKind === 'fuzzy';
@@ -1084,7 +1084,7 @@ export function QuickLogForm({
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    className={`fl-tactile inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
                       selected
                         ? 'bg-zinc-900 text-white'
                         : 'bg-stone-100 text-zinc-700 hover:bg-stone-200/70 hover:text-zinc-900'
