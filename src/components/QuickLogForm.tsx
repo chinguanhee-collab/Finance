@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, RotateCcw, Sparkles } from 'lucide-react';
+import { Calendar, ExternalLink, Loader2, LocateFixed, MapPin, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  applyPlaceSelection,
+  buildGoogleMapsSearchUrl,
+  extractSavedPlaces,
+  formatDistance,
+  parseAtPlaceQuery,
+  requestUserLocation,
+  searchNearbyPlaces,
+  type PlaceResult,
+  type UserCoords,
+} from '../lib/placesSearch';
 import {
   formatMoney,
   formatMonthKeyLabel,
@@ -36,6 +47,7 @@ export interface LogMoneyInPayload {
 interface QuickLogFormProps {
   state: SheetState;
   submitting: boolean;
+  googlePlacesApiKey?: string;
   onSubmit: (payload: LogSpendingPayload) => Promise<void>;
   onLogMoneyIn: (payload: LogMoneyInPayload) => Promise<void>;
 }
@@ -45,6 +57,7 @@ type FormMode = SpendingMode | 'money_in';
 export function QuickLogForm({
   state,
   submitting,
+  googlePlacesApiKey,
   onSubmit,
   onLogMoneyIn,
 }: QuickLogFormProps) {
@@ -59,6 +72,16 @@ export function QuickLogForm({
   const [learnedItems, setLearnedItems] = useState<ItemSuggestion[]>(() =>
     loadLearnedItems(state.person)
   );
+  const [coords, setCoords] = useState<UserCoords | null>(null);
+  const [locStatus, setLocStatus] = useState<
+    'idle' | 'locating' | 'ready' | 'denied' | 'unsupported'
+  >('idle');
+  const [remotePlaces, setRemotePlaces] = useState<PlaceResult[]>([]);
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesProvider, setPlacesProvider] = useState<'google' | 'nearby'>(
+    googlePlacesApiKey ? 'google' : 'nearby'
+  );
+  const [placesWarning, setPlacesWarning] = useState<string | null>(null);
 
   const [startNewCycle, setStartNewCycle] = useState(false);
   const [syncOverall, setSyncOverall] = useState(true);
@@ -117,14 +140,99 @@ export function QuickLogForm({
     [state.itemSuggestions, state.recentEntries, learnedItems]
   );
 
+  const atParse = useMemo(() => parseAtPlaceQuery(item), [item]);
+  const savedPlaces = useMemo(() => extractSavedPlaces(allSuggestions), [allSuggestions]);
+
+  const handleRequestLocation = async (forceRefresh = false) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocStatus('unsupported');
+      return;
+    }
+    setLocStatus('locating');
+    try {
+      const nextCoords = await requestUserLocation(forceRefresh);
+      setCoords(nextCoords);
+      setLocStatus('ready');
+    } catch {
+      setLocStatus('denied');
+    }
+  };
+
+  useEffect(() => {
+    if (atParse.active && locStatus === 'idle') {
+      void handleRequestLocation(false);
+    }
+  }, [atParse.active, locStatus]);
+
+  useEffect(() => {
+    if (!atParse.active) {
+      setRemotePlaces([]);
+      setPlacesLoading(false);
+      setPlacesWarning(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setPlacesLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await searchNearbyPlaces({
+          query: atParse.placeQuery,
+          coords,
+          googleApiKey: googlePlacesApiKey,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setRemotePlaces(res.places);
+          setPlacesProvider(res.provider);
+          setPlacesWarning(res.warning || null);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (!controller.signal.aborted) {
+          setRemotePlaces([]);
+          setPlacesWarning('Could not reach nearby place search right now.');
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setPlacesLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [atParse.active, atParse.placeQuery, coords, googlePlacesApiKey]);
+
+  const placeOptions = useMemo(() => {
+    if (!atParse.active) return [];
+    const q = atParse.placeQuery.toLowerCase();
+    const matchedSaved = savedPlaces
+      .filter((p) => !q || p.name.toLowerCase().includes(q))
+      .slice(0, 3);
+    const seen = new Set<string>();
+    const combined: PlaceResult[] = [];
+    for (const p of [...matchedSaved, ...remotePlaces]) {
+      const key = p.name.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(p);
+      if (combined.length >= 6) break;
+    }
+    return combined;
+  }, [atParse.active, atParse.placeQuery, savedPlaces, remotePlaces]);
+
   const filteredSuggestions = useMemo(
-    () => rankItemSuggestions(item, allSuggestions, 6),
-    [item, allSuggestions]
+    () => (atParse.active ? [] : rankItemSuggestions(item, allSuggestions, 6)),
+    [atParse.active, item, allSuggestions]
   );
 
   const topSuggestion = filteredSuggestions[0] ?? null;
   const trimmedItem = item.trim();
   const showAutocorrectPill =
+    !atParse.active &&
     trimmedItem.length >= 3 &&
     topSuggestion !== null &&
     topSuggestion.matchKind !== 'exact' &&
@@ -133,6 +241,13 @@ export function QuickLogForm({
   useEffect(() => {
     setActiveSugIdx(-1);
   }, [item]);
+
+  const applyPlace = (place: PlaceResult) => {
+    const nextItem = applyPlaceSelection(item, place.name);
+    setItem(nextItem);
+    setShowSuggestions(false);
+    setActiveSugIdx(-1);
+  };
 
   const applySuggestion = (s: RankedSuggestion | ItemSuggestion) => {
     setItem(s.item);
@@ -156,16 +271,18 @@ export function QuickLogForm({
   };
 
   const handleItemKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' && filteredSuggestions.length > 0) {
+    const activeCount = atParse.active ? placeOptions.length : filteredSuggestions.length;
+
+    if (e.key === 'ArrowDown' && activeCount > 0) {
       e.preventDefault();
       setShowSuggestions(true);
-      setActiveSugIdx((prev) => (prev + 1) % filteredSuggestions.length);
+      setActiveSugIdx((prev) => (prev + 1) % activeCount);
       return;
     }
-    if (e.key === 'ArrowUp' && filteredSuggestions.length > 0) {
+    if (e.key === 'ArrowUp' && activeCount > 0) {
       e.preventDefault();
       setShowSuggestions(true);
-      setActiveSugIdx((prev) => (prev <= 0 ? filteredSuggestions.length - 1 : prev - 1));
+      setActiveSugIdx((prev) => (prev <= 0 ? activeCount - 1 : prev - 1));
       return;
     }
     if (e.key === 'Escape') {
@@ -173,14 +290,28 @@ export function QuickLogForm({
       setActiveSugIdx(-1);
       return;
     }
-    if (e.key === 'Tab' && showAutocorrectPill && topSuggestion) {
-      e.preventDefault();
-      applySuggestion(topSuggestion);
-      return;
+    if (e.key === 'Tab') {
+      if (atParse.active && placeOptions.length > 0) {
+        e.preventDefault();
+        applyPlace(placeOptions[activeSugIdx >= 0 ? activeSugIdx : 0]);
+        return;
+      }
+      if (showAutocorrectPill && topSuggestion) {
+        e.preventDefault();
+        applySuggestion(topSuggestion);
+        return;
+      }
     }
-    if (e.key === 'Enter' && showSuggestions && activeSugIdx >= 0 && filteredSuggestions[activeSugIdx]) {
-      e.preventDefault();
-      applySuggestion(filteredSuggestions[activeSugIdx]);
+    if (e.key === 'Enter' && showSuggestions && activeSugIdx >= 0) {
+      if (atParse.active && placeOptions[activeSugIdx]) {
+        e.preventDefault();
+        applyPlace(placeOptions[activeSugIdx]);
+        return;
+      }
+      if (!atParse.active && filteredSuggestions[activeSugIdx]) {
+        e.preventDefault();
+        applySuggestion(filteredSuggestions[activeSugIdx]);
+      }
     }
   };
 
@@ -574,10 +705,124 @@ export function QuickLogForm({
                     setItem(e.target.value);
                     setShowSuggestions(true);
                   }}
-                  placeholder="Item or place (e.g. Kopitiam)"
+                  placeholder="Item or place (type @ for nearby shops)"
                   className="min-h-[44px] w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-base text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
                 />
               </div>
+
+              {atParse.active && showSuggestions && (
+                <div className="relative">
+                  <div className="absolute z-20 mt-0.5 max-h-64 w-full overflow-x-hidden overflow-y-auto rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-stone-100 px-2 pb-1.5 text-[11px] text-zinc-500">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {locStatus === 'ready' ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                            <LocateFixed className="h-3 w-3 shrink-0" />
+                            Near you
+                          </span>
+                        ) : locStatus === 'locating' ? (
+                          <span className="inline-flex items-center gap-1 text-zinc-500">
+                            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                            Finding location...
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleRequestLocation(true)}
+                            className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-1.5 py-0.5 font-medium text-zinc-700 transition hover:bg-stone-200"
+                          >
+                            <LocateFixed className="h-3 w-3 shrink-0" />
+                            {locStatus === 'denied' ? 'Enable GPS' : 'Use GPS'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-[10px] font-medium text-zinc-400">
+                          {placesProvider === 'google' ? 'Google Places' : 'Nearby'}
+                        </span>
+                        <a
+                          href={buildGoogleMapsSearchUrl(
+                            atParse.placeQuery || atParse.foodPrefix || 'food near me',
+                            coords
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          onMouseDown={(e) => e.preventDefault()}
+                          className="inline-flex items-center gap-0.5 font-medium text-emerald-700 hover:underline"
+                        >
+                          Maps
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      </div>
+                    </div>
+
+                    {placesWarning && (
+                      <div className="mx-1 mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+                        {placesWarning}
+                      </div>
+                    )}
+
+                    {placesLoading && placeOptions.length === 0 ? (
+                      <div className="flex items-center gap-2 px-2.5 py-3 text-xs text-zinc-500">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                        <span>Searching nearby places...</span>
+                      </div>
+                    ) : placeOptions.length === 0 ? (
+                      <div className="px-2.5 py-3 text-xs text-zinc-500">
+                        {atParse.placeQuery.length < 2
+                          ? 'Type a shop or mall name after @ (e.g. @Northpoint)'
+                          : 'No nearby shops found — keep typing or open Maps'}
+                      </div>
+                    ) : (
+                      <div className="mt-1 space-y-0.5">
+                        {placeOptions.map((place, idx) => {
+                          const isActive = idx === activeSugIdx;
+                          const distLabel = formatDistance(place.distanceMeters);
+                          return (
+                            <button
+                              key={place.id}
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => applyPlace(place)}
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                                isActive ? 'bg-stone-100' : 'hover:bg-stone-100'
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <MapPin
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    place.source === 'saved' ? 'text-zinc-400' : 'text-emerald-600'
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <div className="truncate font-medium text-zinc-900">
+                                    {place.name}
+                                  </div>
+                                  {place.subtitle && (
+                                    <div className="truncate text-[11px] text-zinc-400">
+                                      {place.subtitle}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              {distLabel ? (
+                                <span className="font-mono-num shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                                  {distLabel}
+                                </span>
+                              ) : place.source === 'saved' ? (
+                                <span className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
+                                  Saved
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {showAutocorrectPill && topSuggestion && (
                 <button

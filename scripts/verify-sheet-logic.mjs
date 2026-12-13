@@ -29,6 +29,7 @@ function createMockSheet(name, gridRows, maxRows = 1004) {
     _data: data,
     _maxRows: maxRows,
     getName: () => name,
+    getParent: () => mockSpreadsheet,
     getMaxRows: () => maxRows,
     insertRowsAfter: (after, count) => {
       maxRows += count;
@@ -183,6 +184,13 @@ const sheetMap = {
   'Overall (yz)': ovYz,
 };
 
+const mockSpreadsheet = {
+  getName: () => 'Finance',
+  getId: () => 'SAMPLE_SPREADSHEET_ID',
+  getSpreadsheetTimeZone: () => 'Asia/Singapore',
+  getSheetByName: (name) => sheetMap[name] || null,
+};
+
 const sandbox = {
   console,
   Date,
@@ -199,7 +207,7 @@ const sandbox = {
     getScriptProperties: () => ({ getProperty: () => 'test-pin' }),
   },
   LockService: {
-    getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }),
+    getScriptLock: () => ({ waitLock: () => {}, tryLock: () => true, releaseLock: () => {} }),
   },
   Utilities: {
     formatDate(d, _tz, fmt) {
@@ -220,12 +228,7 @@ const sandbox = {
     },
   },
   SpreadsheetApp: {
-    getActiveSpreadsheet: () => ({
-      getName: () => 'Finance',
-      getId: () => 'SAMPLE_SPREADSHEET_ID',
-      getSpreadsheetTimeZone: () => 'Asia/Singapore',
-      getSheetByName: (name) => sheetMap[name] || null,
-    }),
+    getActiveSpreadsheet: () => mockSpreadsheet,
     flush: () => {
       [spGh, spYz].forEach((sh) => {
         const maxR = sh.getMaxRows();
@@ -537,4 +540,65 @@ assert.equal(spGh._data.get(441).get(7).f, '');
 assert.equal(spGh._data.get(442).get(3).v, 'Jan 28 Lunch');
 assert.equal(spGh._data.get(442).get(7).f, '=SUM(G441,D442)', '2027-01-28 at Row 442 uses =SUM');
 
-console.log('ALL 13 SHEET BRIDGE LOGIC TESTS PASSED!');
+// 14. Test 12/12/2026 then 11/12/2026 on yz places 11/12/2026 directly ABOVE 12/12/2026!
+const yzDecCycleStart = sandbox.handleLogSpending_({
+  person: 'yz',
+  date: '2026-11-27',
+  category: 'Food & Beverage',
+  item: 'Nov 27 Reset',
+  individual: 10,
+  shared: null,
+  startNewCycle: true,
+});
+assert.equal(yzDecCycleStart.writtenRow, 544);
+
+const yzDec12Res = sandbox.handleLogSpending_({
+  person: 'yz',
+  date: '2026-12-12',
+  category: 'Food & Beverage',
+  item: 'Dinner @Northpoint City',
+  individual: 12,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(yzDec12Res.writtenRow, 545);
+
+const yzDec11Res = sandbox.handleLogSpending_({
+  person: 'yz',
+  date: '2026-12-11',
+  category: 'Food & Beverage',
+  item: 'Lunch @Junction 8',
+  individual: 8.5,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(yzDec11Res.writtenRow, 545, '11/12/2026 must insert directly above 12/12/2026 at Row 545');
+assert.equal(yzDec11Res.insertedMidSheet, true);
+assert.equal(spYz._data.get(545).get(3).v, 'Lunch @Junction 8');
+assert.equal(spYz._data.get(545).get(7).v, 18.5);
+assert.equal(spYz._data.get(546).get(3).v, 'Dinner @Northpoint City');
+assert.equal(spYz._data.get(546).get(7).v, 30.5);
+assert.equal(spYz._data.get(546).get(7).f, '=SUM(G545,D546)');
+
+// 15. Test direct Google Sheet onEdit(e) trigger:
+// (a) Partial row (Date only, no Item/Amount) must NOT jump yet while user is still typing
+spYz.getRange(547, 1, 1, 1).setValues([[new Date(2026, 11, 10, 12, 0, 0)]]);
+sandbox.onEdit({ range: { getSheet: () => spYz, getRow: () => 547, getColumn: () => 1 } });
+assert.equal(spYz._data.get(547).get(3).v, '', 'Incomplete row must remain at Row 547 until Item + Amount are entered');
+
+// (b) Completing Category, Item, and Amount triggers onEdit auto-sort: 10/12/2026 moves to Row 545 above 11/12 and 12/12!
+spYz.getRange(547, 2, 1, 3).setValues([['Food & Beverage', 'Manual Snack', 5.5]]);
+sandbox.onEdit({ range: { getSheet: () => spYz, getRow: () => 547, getColumn: () => 4 } });
+sandbox.SpreadsheetApp.flush();
+assert.equal(spYz._data.get(545).get(3).v, 'Manual Snack', 'onEdit must sort 10/12/2026 above 11/12/2026');
+assert.equal(spYz._data.get(546).get(3).v, 'Lunch @Junction 8');
+assert.equal(spYz._data.get(547).get(3).v, 'Dinner @Northpoint City');
+assert.equal(spYz._data.get(547).get(7).f, '=SUM(G546,D547)');
+assert.equal(spYz._data.get(547).get(7).v, 36);
+
+// (c) Editing Overall sheet must be ignored safely
+assert.doesNotThrow(() => {
+  sandbox.onEdit({ range: { getSheet: () => ovGh, getRow: () => 21, getColumn: () => 2 } });
+});
+
+console.log('ALL 15 SHEET BRIDGE LOGIC TESTS PASSED!');

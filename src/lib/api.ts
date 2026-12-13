@@ -29,6 +29,7 @@ export function loadConfig(): ConnectionConfig {
         scriptUrl: parsed.scriptUrl || '',
         secret: parsed.secret || '',
         sheetUrl: parsed.sheetUrl || '',
+        googlePlacesApiKey: parsed.googlePlacesApiKey || '',
         defaultPerson: parsed.defaultPerson === 'yz' ? 'yz' : 'gh',
       };
     }
@@ -40,6 +41,7 @@ export function loadConfig(): ConnectionConfig {
     scriptUrl: '',
     secret: '',
     sheetUrl: '',
+    googlePlacesApiKey: '',
     defaultPerson: 'gh',
   };
 }

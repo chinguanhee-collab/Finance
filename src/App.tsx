@@ -103,7 +103,9 @@ export function App() {
       const res = await logSpending(config, payload);
       setState(res.state);
       setToast({
-        message: `Saved to Row ${res.writtenRow}`,
+        message: res.insertedMidSheet
+          ? `Saved to Row ${res.writtenRow} (sorted by date)`
+          : `Saved to Row ${res.writtenRow}`,
         detail: res.closedTotals
           ? `${res.autoReset ? '27th auto-reset' : 'New cycle started'} · closed ${res.closedTotals.individual.toFixed(2)} / ${res.closedTotals.shared.toFixed(2)}`
           : undefined,
@@ -257,6 +259,7 @@ export function App() {
             <QuickLogForm
               state={state}
               submitting={submitting}
+              googlePlacesApiKey={config.googlePlacesApiKey}
               onSubmit={handleLogSpending}
               onLogMoneyIn={handleLogMoneyIn}
             />

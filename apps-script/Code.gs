@@ -188,7 +188,7 @@ function parseIsoDate_(iso) {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  const d = new Date(year, month - 1, day);
+  const d = new Date(year, month - 1, day, 12, 0, 0);
   if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
     throw new Error('Invalid calendar date: ' + iso);
   }
@@ -1048,6 +1048,64 @@ function sortCurrentCyclesNow() {
     }
   });
   SpreadsheetApp.flush();
+}
+
+/**
+ * Simple trigger: automatically keeps the current pay cycle sorted by Date ascending
+ * even when rows are added or edited directly inside Google Sheets.
+ * Waits until the edited row has Date (A), Item (C), and a positive Amount (D or E)
+ * so rows never jump mid-typing.
+ */
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    const sheet = e.range.getSheet();
+    if (!sheet) return;
+    const sheetName = sheet.getName();
+    const isSpendings =
+      sheetName === SHEET_MAP.gh.spendings || sheetName === SHEET_MAP.yz.spendings;
+    if (!isSpendings) return;
+
+    const editedRow = e.range.getRow();
+    const editedCol = e.range.getColumn();
+    if (editedRow < 2 || editedCol > 5) return;
+
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(5000)) return;
+    try {
+      const ss = sheet.getParent() || getSpreadsheet_();
+      const tz = ss.getSpreadsheetTimeZone() || 'Asia/Singapore';
+      const lastFilledRow = findLastFilledSpendingRow_(sheet);
+      if (lastFilledRow < 2 || editedRow > lastFilledRow) return;
+
+      const ghFormulas = sheet.getRange(2, 7, lastFilledRow - 1, 2).getFormulas();
+      const cycleStartRow = findCurrentCycleStartRow_(lastFilledRow, ghFormulas);
+      if (editedRow < cycleStartRow) return;
+
+      const rowVals = sheet.getRange(editedRow, 1, 1, 5).getValues()[0];
+      const editedIso = formatCellDate_(rowVals[0], tz);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(editedIso)) return;
+
+      const hasItem = String(rowVals[2] || '').trim() !== '';
+      const indVal = toNumberOrNull_(rowVals[3]);
+      const shaVal = toNumberOrNull_(rowVals[4]);
+      const hasAmount = (indVal !== null && indVal > 0) || (shaVal !== null && shaVal > 0);
+      if (!hasItem || !hasAmount) return;
+
+      const cycleStartIso = formatCellDate_(sheet.getRange(cycleStartRow, 1).getValue(), tz);
+      const currentCycleKey = getPayCycleKey_(cycleStartIso);
+      const editedCycleKey = getPayCycleKey_(editedIso);
+      if (currentCycleKey && editedCycleKey && editedCycleKey !== currentCycleKey) {
+        return;
+      }
+
+      sortCurrentCycleByDate_(sheet, tz);
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (_err) {
+    // Never interrupt manual editing in Google Sheets
+  }
 }
 
 function handleDeleteLastEntry_(body) {

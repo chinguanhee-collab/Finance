@@ -92,6 +92,7 @@ export interface ConnectionConfig {
   scriptUrl: string;
   secret: string;
   sheetUrl?: string;
+  googlePlacesApiKey?: string;
   defaultPerson: Person;
 }
 
@@ -128,6 +129,7 @@ export interface UpdateOverallPayload {
 export interface LogResult {
   ok: boolean;
   writtenRow: number;
+  insertedMidSheet?: boolean;
   writtenRange: string;
   sheetName: string;
   autoReset?: boolean;

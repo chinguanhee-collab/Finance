@@ -483,6 +483,12 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
     }
   }
   const writtenRow = baseRow + insertIdx;
+  const insertedMidSheet = !effectiveStartNewCycle && insertIdx < entries.length;
+  const moveCycleStartHere =
+    !effectiveStartNewCycle &&
+    Boolean(currentCycleKey && newCycleKey && newCycleKey === currentCycleKey) &&
+    insertIdx === cycleStartIdx &&
+    Boolean(entries[cycleStartIdx]?.isCycleStart);
 
   let closedTotals: { individual: number; shared: number } | null = null;
   let closedMonthKey: string | null = null;
@@ -520,15 +526,18 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
     shared: payload.shared && payload.shared > 0 ? round2(payload.shared) : null,
     runningIndividual: 0,
     runningShared: 0,
-    isCycleStart: effectiveStartNewCycle,
+    isCycleStart: effectiveStartNewCycle || moveCycleStartHere,
   };
 
-  const combined = [...entries.slice(0, insertIdx), newEntry, ...entries.slice(insertIdx)].map(
-    (e, idx) => ({
-      ...e,
-      row: baseRow + idx,
-    })
+  const beforeInsert = entries.slice(0, insertIdx);
+  const afterInsert = entries.slice(insertIdx).map((e, idx) =>
+    moveCycleStartHere && idx === 0 ? { ...e, isCycleStart: false } : e
   );
+
+  const combined = [...beforeInsert, newEntry, ...afterInsert].map((e, idx) => ({
+    ...e,
+    row: baseRow + idx,
+  }));
 
   data.entries = recomputeRunningTotals(combined);
   saveDb(db);
@@ -537,6 +546,7 @@ export function demoLogSpending(payload: LogSpendingPayload): LogResult {
   return {
     ok: true,
     writtenRow,
+    insertedMidSheet,
     writtenRange: `'${sheetName}'!A${writtenRow}:E${writtenRow}`,
     sheetName,
     autoReset,

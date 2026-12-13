@@ -16,6 +16,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
   const [scriptUrl, setScriptUrl] = useState(config.scriptUrl);
   const [secret, setSecret] = useState(config.secret);
   const [sheetUrl, setSheetUrl] = useState(config.sheetUrl || '');
+  const [googlePlacesApiKey, setGooglePlacesApiKey] = useState(config.googlePlacesApiKey || '');
   const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState(false);
   const [pingResult, setPingResult] = useState<PingResult | null>(null);
@@ -61,6 +62,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
       scriptUrl: scriptUrl.trim(),
       secret,
       sheetUrl: sheetUrl.trim(),
+      googlePlacesApiKey: googlePlacesApiKey.trim(),
     });
     onClose();
   };
@@ -70,6 +72,7 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
       ...config,
       mode: 'demo',
       sheetUrl: sheetUrl.trim(),
+      googlePlacesApiKey: googlePlacesApiKey.trim(),
     });
     onClose();
   };
@@ -215,6 +218,22 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
                 placeholder="https://docs.google.com/spreadsheets/d/..."
                 className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
               />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-medium text-zinc-600">
+                Google Places API Key (optional — for Google Maps <code className="font-mono-num">@</code> shop search)
+              </label>
+              <input
+                type="password"
+                value={googlePlacesApiKey}
+                onChange={(e) => setGooglePlacesApiKey(e.target.value)}
+                placeholder="AIza... (optional — built-in nearby search works without a key)"
+                className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
+              />
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Leave blank to use built-in free nearby search. Add a Google Cloud key with Places API (New) enabled for official Google Maps results. Saved only in this browser.
+              </p>
             </div>
 
             {testError && (
