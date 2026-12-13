@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BarChart3, CheckCircle2, Clock, PlusCircle, RotateCcw, X } from 'lucide-react';
 import { CycleStats } from './components/CycleStats';
 import { Header } from './components/Header';
+import {
+  AddSpendingOverlay,
+  AppLaunchSplash,
+  type SaveOverlayState,
+} from './components/LoadingOverlays';
 import { OverallPanel } from './components/OverallPanel';
 import { QuickLogForm, type LogMoneyInPayload, type PrefillSpendingEntry } from './components/QuickLogForm';
 import { RecentLogs } from './components/RecentLogs';
@@ -49,9 +54,44 @@ export function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [prefill, setPrefill] = useState<PrefillSpendingEntry | null>(null);
+  const [bootVisible, setBootVisible] = useState(true);
+  const [bootExiting, setBootExiting] = useState(false);
+  const [saveOverlay, setSaveOverlay] = useState<SaveOverlayState | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
+
+  const bootStartedAtRef = useRef<number>(Date.now());
+  const bootFinishedRef = useRef<boolean>(false);
+  const saveDismissTimerRef = useRef<number | null>(null);
+
+  const dismissBootSplash = useCallback(() => {
+    if (bootFinishedRef.current) return;
+    bootFinishedRef.current = true;
+    const elapsed = Date.now() - bootStartedAtRef.current;
+    const remaining = Math.max(0, 700 - elapsed);
+    window.setTimeout(() => {
+      setBootExiting(true);
+      window.setTimeout(() => {
+        setBootVisible(false);
+      }, 300);
+    }, remaining);
+  }, []);
+
+  useEffect(() => {
+    const fallbackTimer = window.setTimeout(() => {
+      dismissBootSplash();
+    }, 6000);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [dismissBootSplash]);
+
+  useEffect(() => {
+    return () => {
+      if (saveDismissTimerRef.current !== null) {
+        window.clearTimeout(saveDismissTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -83,9 +123,10 @@ export function App() {
         setErrorBanner(err instanceof Error ? err.message : 'Failed to load sheet state.');
       } finally {
         setLoading(false);
+        dismissBootSplash();
       }
     },
-    [person, config]
+    [person, config, dismissBootSplash]
   );
 
   useEffect(() => {
@@ -109,8 +150,21 @@ export function App() {
   const handleLogSpending = async (payload: LogSpendingPayload) => {
     setSubmitting(true);
     setErrorBanner(null);
+    if (saveDismissTimerRef.current !== null) {
+      window.clearTimeout(saveDismissTimerRef.current);
+    }
+    const totalAmt = (payload.individual ?? 0) + (payload.shared ?? 0);
+    const amountLabel = formatMoney(totalAmt, true);
+    setSaveOverlay({
+      phase: 'saving',
+      amountLabel,
+      itemLabel: payload.item,
+    });
     try {
-      const res = await logSpending(config, payload);
+      const [res] = await Promise.all([
+        logSpending(config, payload),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 700)),
+      ]);
       setState(res.state);
       setToast({
         message: res.insertedMidSheet
@@ -121,6 +175,19 @@ export function App() {
           : undefined,
         undoRow: res.writtenRow,
       });
+      setSaveOverlay({
+        phase: 'done',
+        amountLabel,
+        itemLabel: payload.item,
+        savedRow: res.writtenRow,
+        sortedByDate: Boolean(res.insertedMidSheet),
+      });
+      saveDismissTimerRef.current = window.setTimeout(() => {
+        setSaveOverlay(null);
+      }, 850);
+    } catch (err) {
+      setSaveOverlay(null);
+      throw err;
     } finally {
       setSubmitting(false);
     }
@@ -170,12 +237,25 @@ export function App() {
   const handleLogMoneyIn = async (payload: LogMoneyInPayload) => {
     setSubmitting(true);
     setErrorBanner(null);
+    if (saveDismissTimerRef.current !== null) {
+      window.clearTimeout(saveDismissTimerRef.current);
+    }
+    const amountLabel = formatMoney(payload.addedAmount ?? payload.moneyIn, true);
+    setSaveOverlay({
+      phase: 'saving',
+      amountLabel,
+      itemLabel: payload.monthLabel,
+      isMoneyIn: true,
+    });
     try {
-      const nextState = await updateOverall(config, {
-        person: payload.person,
-        monthKey: payload.monthKey,
-        moneyIn: payload.moneyIn,
-      });
+      const [nextState] = await Promise.all([
+        updateOverall(config, {
+          person: payload.person,
+          monthKey: payload.monthKey,
+          moneyIn: payload.moneyIn,
+        }),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 700)),
+      ]);
       setState(nextState);
       setToast({
         message: `Saved Money In · ${payload.monthLabel}`,
@@ -183,6 +263,18 @@ export function App() {
           ? `Added ${formatMoney(payload.addedAmount, true)} → Total ${formatMoney(payload.moneyIn, true)}`
           : `Month total set to ${formatMoney(payload.moneyIn, true)}`,
       });
+      setSaveOverlay({
+        phase: 'done',
+        amountLabel,
+        itemLabel: payload.monthLabel,
+        isMoneyIn: true,
+      });
+      saveDismissTimerRef.current = window.setTimeout(() => {
+        setSaveOverlay(null);
+      }, 850);
+    } catch (err) {
+      setSaveOverlay(null);
+      throw err;
     } finally {
       setSubmitting(false);
     }
@@ -396,6 +488,13 @@ export function App() {
           onClose={() => setSetupOpen(false)}
         />
       )}
+
+      <AppLaunchSplash
+        visible={bootVisible}
+        exiting={bootExiting}
+        isLive={config.mode === 'live' && Boolean(config.scriptUrl.trim())}
+      />
+      <AddSpendingOverlay state={saveOverlay} />
     </div>
   );
 }
