@@ -699,7 +699,7 @@ export function QuickLogForm({
           <>
             {/* 1-Tap Frequent Items */}
             {frequentChips.length > 0 && (
-              <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
+              <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                 {frequentChips.map((chip) => (
                   <button
                     key={chip.item}

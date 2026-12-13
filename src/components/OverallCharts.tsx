@@ -59,6 +59,7 @@ export function OverallCharts({ state }: OverallChartsProps) {
   const [hoveredBudgetIdx, setHoveredBudgetIdx] = useState<number | null>(null);
   const [hoveredGrowthIdx, setHoveredGrowthIdx] = useState<number | null>(null);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
+  const [pinnedCat, setPinnedCat] = useState<string | null>(null);
 
   // Active months that have Money In or Money Out
   const activeMonths = useMemo(
@@ -184,8 +185,9 @@ export function OverallCharts({ state }: OverallChartsProps) {
     runningOffset += dash;
     return slice;
   });
-  const activeSlice = hoveredCat
-    ? donutSlices.find((s) => s.cat === hoveredCat) ?? null
+  const activeCat = hoveredCat ?? pinnedCat;
+  const activeSlice = activeCat
+    ? donutSlices.find((s) => s.cat === activeCat) ?? null
     : null;
 
   // ---- Chart 3 Geometry: 30% Budget vs Actual ----
@@ -484,7 +486,7 @@ export function OverallCharts({ state }: OverallChartsProps) {
                     strokeWidth={18}
                   />
                   {donutSlices.map((s) => {
-                    const isDimmed = hoveredCat !== null && hoveredCat !== s.cat;
+                    const isDimmed = activeCat !== null && activeCat !== s.cat;
                     return (
                       <circle
                         key={s.cat}
@@ -493,14 +495,21 @@ export function OverallCharts({ state }: OverallChartsProps) {
                         r={radius}
                         fill="none"
                         stroke={s.color}
-                        strokeWidth={hoveredCat === s.cat ? 21 : 18}
+                        strokeWidth={activeCat === s.cat ? 21 : 18}
                         strokeDasharray={`${Math.max(0, s.dash - 1.5)} ${circumference}`}
                         strokeDashoffset={-s.offset}
                         opacity={isDimmed ? 0.35 : 1}
                         className="cursor-pointer transition-all duration-150"
-                        onClick={() => setHoveredCat((prev) => (prev === s.cat ? null : s.cat))}
-                        onMouseEnter={() => setHoveredCat(s.cat)}
-                        onMouseLeave={() => setHoveredCat(null)}
+                        onClick={() => {
+                          setPinnedCat((prev) => (prev === s.cat ? null : s.cat));
+                          setHoveredCat(null);
+                        }}
+                        onPointerEnter={(e) => {
+                          if (e.pointerType !== 'touch') setHoveredCat(s.cat);
+                        }}
+                        onPointerLeave={(e) => {
+                          if (e.pointerType !== 'touch') setHoveredCat(null);
+                        }}
                       />
                     );
                   })}
@@ -525,14 +534,21 @@ export function OverallCharts({ state }: OverallChartsProps) {
                 {donutSlices.map((s, idx) => {
                   const maxCatTotal = donutSlices[0]?.total || 1;
                   const widthPct = Math.max(4, (s.total / maxCatTotal) * 100);
-                  const isHovered = hoveredCat === s.cat;
+                  const isHovered = activeCat === s.cat;
 
                   return (
                     <div
                       key={s.cat}
-                      onClick={() => setHoveredCat((prev) => (prev === s.cat ? null : s.cat))}
-                      onMouseEnter={() => setHoveredCat(s.cat)}
-                      onMouseLeave={() => setHoveredCat(null)}
+                      onClick={() => {
+                        setPinnedCat((prev) => (prev === s.cat ? null : s.cat));
+                        setHoveredCat(null);
+                      }}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType !== 'touch') setHoveredCat(s.cat);
+                      }}
+                      onPointerLeave={(e) => {
+                        if (e.pointerType !== 'touch') setHoveredCat(null);
+                      }}
                       className={`cursor-pointer rounded-lg px-2 py-1 transition ${
                         isHovered ? 'bg-stone-50' : ''
                       }`}
