@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, RotateCcw, X } from 'lucide-react';
+import { BarChart3, CheckCircle2, Clock, PlusCircle, RotateCcw, X } from 'lucide-react';
 import { CycleStats } from './components/CycleStats';
 import { Header } from './components/Header';
 import { OverallPanel } from './components/OverallPanel';
-import { QuickLogForm, type LogMoneyInPayload } from './components/QuickLogForm';
+import { QuickLogForm, type LogMoneyInPayload, type PrefillSpendingEntry } from './components/QuickLogForm';
 import { RecentLogs } from './components/RecentLogs';
 import { SetupModal } from './components/SetupModal';
 import { formatMoney } from './lib/constants';
@@ -23,6 +23,7 @@ import type {
   LogSpendingPayload,
   Person,
   SheetState,
+  SpendingEntry,
   UpdateEntryPayload,
   UpdateOverallPayload,
 } from './types';
@@ -47,9 +48,18 @@ export function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [prefill, setPrefill] = useState<PrefillSpendingEntry | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -194,10 +204,31 @@ export function App() {
     }
   };
 
+  const handleRepeatEntry = (entry: SpendingEntry) => {
+    setPrefill({
+      id: Date.now(),
+      item: entry.item,
+      category: entry.category,
+      individual: entry.individual,
+      shared: entry.shared,
+    });
+    setActiveTab('log');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setToast({
+      message: `Loaded "${entry.item || 'entry'}" — tap Add Spending to save`,
+    });
+  };
+
   const isWide = activeTab === 'overall';
 
+  const navTabs = [
+    { id: 'log' as const, label: 'Log', icon: PlusCircle },
+    { id: 'history' as const, label: 'History', icon: Clock },
+    { id: 'overall' as const, label: 'Overall', icon: BarChart3 },
+  ];
+
   return (
-    <div className="min-h-[100dvh] bg-[#F8F7F4] pb-[calc(5rem+env(safe-area-inset-bottom))] text-zinc-900">
+    <div className="min-h-[100dvh] bg-[#F8F7F4] pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-zinc-900 sm:pb-20">
       <Header
         person={person}
         onChangePerson={handleChangePerson}
@@ -231,13 +262,9 @@ export function App() {
           </div>
         )}
 
-        {/* Focused 3-Tab Switcher */}
-        <div className="inline-flex rounded-xl bg-stone-200/60 p-1">
-          {[
-            { id: 'log' as const, label: 'Log' },
-            { id: 'history' as const, label: 'History' },
-            { id: 'overall' as const, label: 'Overall' },
-          ].map((tab) => (
+        {/* Focused 3-Tab Switcher (Desktop/Tablet) */}
+        <div className="hidden rounded-xl bg-stone-200/60 p-1 sm:inline-flex">
+          {navTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -260,6 +287,7 @@ export function App() {
               state={state}
               submitting={submitting}
               googlePlacesApiKey={config.googlePlacesApiKey}
+              prefill={prefill}
               onSubmit={handleLogSpending}
               onLogMoneyIn={handleLogMoneyIn}
             />
@@ -268,6 +296,7 @@ export function App() {
               busyRow={busyRow}
               limit={5}
               onViewAll={() => setActiveTab('history')}
+              onRepeatEntry={handleRepeatEntry}
               onUpdateEntry={handleUpdateEntry}
               onDeleteLastEntry={handleDeleteLastEntry}
             />
@@ -282,6 +311,7 @@ export function App() {
               busyRow={busyRow}
               sorting={sorting}
               onSortByDate={handleSortByDate}
+              onRepeatEntry={handleRepeatEntry}
               onUpdateEntry={handleUpdateEntry}
               onDeleteLastEntry={handleDeleteLastEntry}
             />
@@ -297,9 +327,37 @@ export function App() {
         )}
       </main>
 
-      {/* Clean Toast without clipping */}
+      {/* Mobile Thumb-Friendly Bottom Tab Bar */}
+      <nav
+        aria-label="Primary navigation"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-stone-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+      >
+        <div className="grid grid-cols-3 px-2 py-1.5">
+          {navTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
+                  isActive
+                    ? 'bg-stone-100 text-zinc-900'
+                    : 'text-zinc-400 hover:text-zinc-700'
+                }`}
+              >
+                <Icon className="h-4.5 w-4.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Clean Auto-Hiding Toast */}
       {toast && (
-        <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-xs text-white shadow-xl sm:left-auto">
+        <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-xs text-white shadow-xl sm:bottom-4 sm:left-auto">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <div>

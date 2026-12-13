@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, ExternalLink, Loader2, LocateFixed, MapPin, RotateCcw, Sparkles } from 'lucide-react';
+import { Calendar, ExternalLink, Loader2, LocateFixed, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
+import { appendMathOperator, evaluateAmountExpression } from '../lib/amountMath';
 import {
   applyPlaceSelection,
   buildGoogleMapsSearchUrl,
@@ -14,6 +15,7 @@ import {
 import {
   formatMoney,
   formatMonthKeyLabel,
+  getCategoryMeta,
   getCurrentMonthKey,
   getLocalIsoDate,
   getPayCycleKey,
@@ -44,10 +46,19 @@ export interface LogMoneyInPayload {
   monthLabel: string;
 }
 
+export interface PrefillSpendingEntry {
+  id: number;
+  item: string;
+  category: string;
+  individual: number | null;
+  shared: number | null;
+}
+
 interface QuickLogFormProps {
   state: SheetState;
   submitting: boolean;
   googlePlacesApiKey?: string;
+  prefill?: PrefillSpendingEntry | null;
   onSubmit: (payload: LogSpendingPayload) => Promise<void>;
   onLogMoneyIn: (payload: LogMoneyInPayload) => Promise<void>;
 }
@@ -58,6 +69,7 @@ export function QuickLogForm({
   state,
   submitting,
   googlePlacesApiKey,
+  prefill,
   onSubmit,
   onLogMoneyIn,
 }: QuickLogFormProps) {
@@ -84,6 +96,7 @@ export function QuickLogForm({
   const [placesWarning, setPlacesWarning] = useState<string | null>(null);
 
   const [startNewCycle, setStartNewCycle] = useState(false);
+  const [showCycleOptions, setShowCycleOptions] = useState(false);
   const [syncOverall, setSyncOverall] = useState(true);
   const [closeMonthKey, setCloseMonthKey] = useState(getCurrentMonthKey());
 
@@ -95,10 +108,37 @@ export function QuickLogForm({
   const [formError, setFormError] = useState<string | null>(null);
 
   const amountRef = useRef<HTMLInputElement>(null);
+  const itemInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setLearnedItems(loadLearnedItems(state.person));
   }, [state.person]);
+
+  useEffect(() => {
+    if (!prefill) return;
+    setFormError(null);
+    setItem(prefill.item);
+    setCategory(prefill.category);
+    setDate(getLocalIsoDate(0));
+    setShowSuggestions(false);
+    setStartNewCycle(false);
+    if (prefill.individual !== null && prefill.individual > 0 && prefill.shared !== null && prefill.shared > 0) {
+      setMode('both');
+      setIndividualStr(String(prefill.individual));
+      setSharedStr(String(prefill.shared));
+    } else if (prefill.shared !== null && prefill.shared > 0) {
+      setMode('shared');
+      setSharedStr(String(prefill.shared));
+      setIndividualStr('');
+    } else {
+      setMode('individual');
+      setIndividualStr(prefill.individual !== null ? String(prefill.individual) : '');
+      setSharedStr('');
+    }
+    window.setTimeout(() => {
+      amountRef.current?.focus();
+    }, 60);
+  }, [prefill]);
 
   useEffect(() => {
     const unclosed = state.overallMonths.find(
@@ -139,6 +179,8 @@ export function QuickLogForm({
     () => mergeSuggestions(state.itemSuggestions, state.recentEntries, learnedItems),
     [state.itemSuggestions, state.recentEntries, learnedItems]
   );
+
+  const frequentChips = useMemo(() => allSuggestions.slice(0, 5), [allSuggestions]);
 
   const atParse = useMemo(() => parseAtPlaceQuery(item), [item]);
   const savedPlaces = useMemo(() => extractSavedPlaces(allSuggestions), [allSuggestions]);
@@ -249,13 +291,13 @@ export function QuickLogForm({
     setActiveSugIdx(-1);
   };
 
-  const applySuggestion = (s: RankedSuggestion | ItemSuggestion) => {
+  const applySuggestion = (s: RankedSuggestion | ItemSuggestion, overwriteAmount = false) => {
     setItem(s.item);
     setCategory(s.category);
 
-    // Only auto-fill amount if the user hasn't already typed one
+    // Fill amount when tapping a 1-tap frequent chip, or if the user hasn't already typed one
     const hasTypedAmount = Boolean(individualStr.trim() || sharedStr.trim());
-    if (!hasTypedAmount && s.lastAmount !== null) {
+    if ((overwriteAmount || !hasTypedAmount) && s.lastAmount !== null) {
       if (s.lastMode === 'shared') {
         setMode('shared');
         setSharedStr(String(s.lastAmount));
@@ -266,8 +308,23 @@ export function QuickLogForm({
         setSharedStr('');
       }
     }
+    setFormError(null);
     setShowSuggestions(false);
     setActiveSugIdx(-1);
+  };
+
+  const triggerAtPlaceSearch = () => {
+    setFormError(null);
+    const nextValue = item.includes('@')
+      ? item
+      : item.trim()
+        ? `${item.trim()} @`
+        : '@';
+    setItem(nextValue);
+    setShowSuggestions(true);
+    window.setTimeout(() => {
+      itemInputRef.current?.focus();
+    }, 0);
   };
 
   const handleItemKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -315,13 +372,22 @@ export function QuickLogForm({
     }
   };
 
+  const indEval = useMemo(() => evaluateAmountExpression(individualStr), [individualStr]);
+  const shaEval = useMemo(() => evaluateAmountExpression(sharedStr), [sharedStr]);
+  const moneyInEval = useMemo(() => evaluateAmountExpression(moneyInStr), [moneyInStr]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
     if (mode === 'money_in') {
-      const amt = parseFloat(moneyInStr);
-      if (Number.isNaN(amt) || amt <= 0) {
+      if (moneyInEval.error) {
+        setFormError('Check the amount math expression.');
+        amountRef.current?.focus();
+        return;
+      }
+      const amt = moneyInEval.value;
+      if (amt === null || amt <= 0) {
         setFormError('Enter an amount greater than $0.00.');
         amountRef.current?.focus();
         return;
@@ -349,8 +415,14 @@ export function QuickLogForm({
       return;
     }
 
-    const ind = mode === 'shared' ? null : parseFloat(individualStr);
-    const sha = mode === 'individual' ? null : parseFloat(sharedStr);
+    if ((mode !== 'shared' && indEval.error) || (mode !== 'individual' && shaEval.error)) {
+      setFormError('Check the amount math expression (e.g. 18.50/2 or 6.5+1.8).');
+      amountRef.current?.focus();
+      return;
+    }
+
+    const ind = mode === 'shared' ? null : indEval.value;
+    const sha = mode === 'individual' ? null : shaEval.value;
 
     const validInd = ind !== null && !Number.isNaN(ind) && ind > 0 ? ind : null;
     const validSha = sha !== null && !Number.isNaN(sha) && sha > 0 ? sha : null;
@@ -407,6 +479,7 @@ export function QuickLogForm({
       setSharedStr('');
       setItem('');
       setStartNewCycle(false);
+      setShowCycleOptions(false);
       setShowSuggestions(false);
       amountRef.current?.focus();
     } catch (err) {
@@ -423,7 +496,7 @@ export function QuickLogForm({
   );
   const isBackdated = Boolean(!isAutoReset && latestDate && date && date < latestDate);
 
-  const typedMoneyIn = parseFloat(moneyInStr);
+  const typedMoneyIn = !moneyInEval.error && moneyInEval.value !== null ? moneyInEval.value : NaN;
   const hasTypedMoneyIn = !Number.isNaN(typedMoneyIn) && typedMoneyIn > 0;
   const currentMonthMoneyIn = selectedMoneyInMonth?.moneyIn ?? 0;
   const previewMoneyInTotal = hasTypedMoneyIn
@@ -508,16 +581,20 @@ export function QuickLogForm({
                 <input
                   ref={amountRef}
                   id="money-in-amount"
-                  type="number"
-                  step="0.01"
-                  min="0"
+                  type="text"
                   inputMode="decimal"
+                  autoComplete="off"
                   placeholder="0.00"
                   aria-label="Money In amount"
                   value={moneyInStr}
                   onChange={(e) => setMoneyInStr(e.target.value)}
-                  className="font-mono-num w-full rounded-xl bg-emerald-50/50 py-3.5 pr-4 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-emerald-500/25 focus:outline-none"
+                  className="font-mono-num w-full rounded-xl bg-emerald-50/50 py-3.5 pr-24 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-emerald-500/25 focus:outline-none"
                 />
+                {moneyInEval.isExpression && !moneyInEval.error && moneyInEval.value !== null && (
+                  <span className="font-mono-num pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-emerald-700">
+                    = ${moneyInEval.value.toFixed(2)}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -620,7 +697,28 @@ export function QuickLogForm({
           </>
         ) : (
           <>
-            {/* Spending Amount Input(s) */}
+            {/* 1-Tap Frequent Items */}
+            {frequentChips.length > 0 && (
+              <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
+                {frequentChips.map((chip) => (
+                  <button
+                    key={chip.item}
+                    type="button"
+                    onClick={() => applySuggestion(chip, true)}
+                    className="inline-flex max-w-[190px] shrink-0 items-center gap-1 rounded-full border border-stone-200/80 bg-stone-50/90 px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-stone-300 hover:bg-stone-100 active:scale-[0.98]"
+                  >
+                    <span className="truncate">{chip.item}</span>
+                    {chip.lastAmount !== null && (
+                      <span className="font-mono-num shrink-0 text-zinc-400">
+                        ${chip.lastAmount.toFixed(2)}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Spending Amount Input(s) + Inline Math */}
             <div
               className={`grid gap-3 ${
                 mode === 'both' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
@@ -643,16 +741,44 @@ export function QuickLogForm({
                     <input
                       ref={amountRef}
                       id="individual-amount"
-                      type="number"
-                      step="0.01"
-                      min="0"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       placeholder="0.00"
                       aria-label="Individual amount"
                       value={individualStr}
                       onChange={(e) => setIndividualStr(e.target.value)}
-                      className="font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-4 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-zinc-900/15 focus:outline-none"
+                      className="font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-28 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-zinc-900/15 focus:outline-none"
                     />
+                    {individualStr.trim() && (
+                      <div className="absolute inset-y-0 right-2.5 flex items-center gap-1">
+                        {indEval.isExpression && !indEval.error && indEval.value !== null && (
+                          <span className="font-mono-num rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            =${indEval.value.toFixed(2)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIndividualStr((s) => appendMathOperator(s, '+'))}
+                          title="Add another amount (+)"
+                          aria-label="Add to individual amount"
+                          className="rounded-lg bg-white/90 px-2 py-1 text-xs font-semibold text-zinc-600 ring-1 ring-stone-200/80 transition hover:bg-stone-50 hover:text-zinc-900"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setIndividualStr((s) => appendMathOperator(s, '/2'))}
+                          title="Split in half (÷2)"
+                          aria-label="Halve individual amount"
+                          className="rounded-lg bg-white/90 px-2 py-1 text-xs font-semibold text-zinc-600 ring-1 ring-stone-200/80 transition hover:bg-stone-50 hover:text-zinc-900"
+                        >
+                          ÷2
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -674,25 +800,54 @@ export function QuickLogForm({
                     <input
                       ref={mode === 'shared' ? amountRef : undefined}
                       id="shared-amount"
-                      type="number"
-                      step="0.01"
-                      min="0"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       placeholder="0.00"
                       aria-label="Shared amount"
                       value={sharedStr}
                       onChange={(e) => setSharedStr(e.target.value)}
-                      className="font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-4 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                      className="font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-28 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                     />
+                    {sharedStr.trim() && (
+                      <div className="absolute inset-y-0 right-2.5 flex items-center gap-1">
+                        {shaEval.isExpression && !shaEval.error && shaEval.value !== null && (
+                          <span className="font-mono-num rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            =${shaEval.value.toFixed(2)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setSharedStr((s) => appendMathOperator(s, '+'))}
+                          title="Add another amount (+)"
+                          aria-label="Add to shared amount"
+                          className="rounded-lg bg-white/90 px-2 py-1 text-xs font-semibold text-zinc-600 ring-1 ring-stone-200/80 transition hover:bg-stone-50 hover:text-zinc-900"
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setSharedStr((s) => appendMathOperator(s, '/2'))}
+                          title="Split in half (÷2)"
+                          aria-label="Halve shared amount"
+                          className="rounded-lg bg-white/90 px-2 py-1 text-xs font-semibold text-zinc-600 ring-1 ring-stone-200/80 transition hover:bg-stone-50 hover:text-zinc-900"
+                        >
+                          ÷2
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Item / place + Smart Fuzzy Search & Autocorrect */}
+            {/* Item / place + Smart Fuzzy Search & @ Nearby Pin */}
             <div className="space-y-1.5">
               <div className="relative">
                 <input
+                  ref={itemInputRef}
                   id="item-place"
                   type="text"
                   autoComplete="off"
@@ -705,9 +860,41 @@ export function QuickLogForm({
                     setItem(e.target.value);
                     setShowSuggestions(true);
                   }}
-                  placeholder="Item or place (type @ for nearby shops)"
-                  className="min-h-[44px] w-full rounded-xl border border-stone-200/90 bg-white px-3.5 py-2.5 text-base text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
+                  placeholder="Item or place (tap @ for nearby)"
+                  className="min-h-[44px] w-full rounded-xl border border-stone-200/90 bg-white py-2.5 pr-20 pl-3.5 text-base text-zinc-900 transition placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
                 />
+                <div className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
+                  {item.length > 0 && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setItem('');
+                        itemInputRef.current?.focus();
+                      }}
+                      title="Clear item"
+                      aria-label="Clear item"
+                      className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-stone-100 hover:text-zinc-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={triggerAtPlaceSearch}
+                    title="Find nearby shop (@)"
+                    aria-label="Find nearby shop"
+                    className={`inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                      atParse.active
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-stone-100 text-zinc-600 hover:bg-emerald-50 hover:text-emerald-700'
+                    }`}
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>@</span>
+                  </button>
+                </div>
               </div>
 
               {atParse.active && showSuggestions && (
@@ -887,22 +1074,24 @@ export function QuickLogForm({
               )}
             </div>
 
-            {/* Monochrome Category Pills */}
+            {/* Compact Color-Coded Category Pills */}
             <div className="flex flex-wrap gap-1.5">
               {CATEGORIES.map((cat) => {
                 const selected = category === cat;
+                const meta = getCategoryMeta(cat);
                 return (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`rounded-full px-3 py-2 text-xs font-medium transition sm:py-1.5 ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
                       selected
                         ? 'bg-zinc-900 text-white'
-                        : 'bg-stone-100 text-zinc-600 hover:bg-stone-200/70 hover:text-zinc-900'
+                        : 'bg-stone-100 text-zinc-700 hover:bg-stone-200/70 hover:text-zinc-900'
                     }`}
                   >
-                    {cat}
+                    <span className={`h-2 w-2 rounded-full ${meta.dotColor}`} />
+                    <span>{meta.short}</span>
                   </button>
                 );
               })}
@@ -947,8 +1136,8 @@ export function QuickLogForm({
               </div>
             </div>
 
-            {/* Auto 27th Reset Notice OR Quiet Manual Cycle Reset Toggle */}
-            {isAutoReset ? (
+            {/* Auto 27th Reset Notice */}
+            {isAutoReset && (
               <div className="space-y-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 text-xs text-indigo-950">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-800">
@@ -979,57 +1168,6 @@ export function QuickLogForm({
                   </span>
                 </label>
               </div>
-            ) : (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setStartNewCycle((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 text-xs font-medium transition ${
-                    startNewCycle ? 'text-indigo-700' : 'text-zinc-400 hover:text-zinc-700'
-                  }`}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>
-                    {startNewCycle ? 'Starting new pay cycle on this entry' : 'Start new pay cycle'}
-                  </span>
-                </button>
-
-                {startNewCycle && (
-                  <div className="mt-2.5 space-y-2 rounded-xl bg-stone-50 p-3 text-xs text-zinc-600">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span>Closing totals:</span>
-                      <span className="font-mono-num font-medium text-zinc-900">
-                        {formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
-                        {formatMoney(state.currentCycle.totalShared, true)}
-                      </span>
-                    </div>
-
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={syncOverall}
-                        onChange={(e) => setSyncOverall(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-stone-300 text-zinc-900"
-                      />
-                      <span>Sync closing totals to {state.overallSheet}</span>
-                    </label>
-
-                    {syncOverall && (
-                      <select
-                        value={closeMonthKey}
-                        onChange={(e) => setCloseMonthKey(e.target.value)}
-                        className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900"
-                      >
-                        {state.overallMonths.map((m) => (
-                          <option key={m.monthKey} value={m.monthKey}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                )}
-              </div>
             )}
 
             {formError && (
@@ -1050,11 +1188,82 @@ export function QuickLogForm({
                     ? 'Start New Cycle & Add'
                     : 'Add Spending'}
               </button>
-              <p className="font-mono-num text-center text-[11px] text-zinc-400">
-                {isBackdated
-                  ? `Sorts by date into ${state.spendingsSheet}`
-                  : `Saves to Row ${nextRow} · ${state.spendingsSheet}`}
-              </p>
+              <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-zinc-400">
+                <span className="font-mono-num">
+                  {isBackdated
+                    ? `Sorts by date into ${state.spendingsSheet}`
+                    : `Saves to Row ${nextRow} · ${state.spendingsSheet}`}
+                </span>
+                {!isAutoReset && (
+                  <>
+                    <span>·</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCycleOptions((v) => !v)}
+                      className={`font-medium transition ${
+                        startNewCycle || showCycleOptions
+                          ? 'text-indigo-700'
+                          : 'text-zinc-500 hover:text-zinc-800'
+                      }`}
+                    >
+                      {startNewCycle ? 'Cycle reset on' : 'More options'}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {!isAutoReset && (showCycleOptions || startNewCycle) && (
+                <div className="space-y-2 rounded-xl bg-stone-50 p-3 text-xs text-zinc-600">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 font-medium text-zinc-800">
+                    <span className="inline-flex items-center gap-1.5">
+                      <RotateCcw className="h-3.5 w-3.5 text-indigo-600" />
+                      <span>Start new pay cycle on this entry</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={startNewCycle}
+                      onChange={(e) => setStartNewCycle(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-stone-300 text-indigo-700"
+                    />
+                  </label>
+
+                  {startNewCycle && (
+                    <div className="space-y-2 border-t border-stone-200/70 pt-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span>Closing totals:</span>
+                        <span className="font-mono-num font-medium text-zinc-900">
+                          {formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
+                          {formatMoney(state.currentCycle.totalShared, true)}
+                        </span>
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={syncOverall}
+                          onChange={(e) => setSyncOverall(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-stone-300 text-zinc-900"
+                        />
+                        <span>Sync closing totals to {state.overallSheet}</span>
+                      </label>
+
+                      {syncOverall && (
+                        <select
+                          value={closeMonthKey}
+                          onChange={(e) => setCloseMonthKey(e.target.value)}
+                          className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900"
+                        >
+                          {state.overallMonths.map((m) => (
+                            <option key={m.monthKey} value={m.monthKey}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </>
         )}

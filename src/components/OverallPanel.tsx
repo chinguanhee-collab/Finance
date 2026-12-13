@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
 import { formatMoney, getCurrentMonthKey } from '../lib/constants';
 import { OverallCharts } from './OverallCharts';
 import type { SheetState, UpdateOverallPayload } from '../types';
@@ -15,6 +15,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
   const [moneyInStr, setMoneyInStr] = useState('');
   const [actIndStr, setActIndStr] = useState('');
   const [actShaStr, setActShaStr] = useState('');
+  const [showEditor, setShowEditor] = useState(false);
   const [showActuals, setShowActuals] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
@@ -55,118 +56,140 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
 
   return (
     <div className="space-y-5">
-      {/* Simple Money In Updater */}
-      <section className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-2xs">
-        <form onSubmit={handleSave} className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <label className="mb-1 block text-xs font-medium text-zinc-500">Month</label>
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className="min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
-              >
-                {state.overallMonths.map((m) => (
-                  <option key={m.monthKey} value={m.monthKey}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* Spending & Cashflow Analytics First */}
+      <OverallCharts state={state} />
 
-            <div className="flex-1">
-              <label className="mb-1 block text-xs font-medium text-zinc-500">Money In ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                inputMode="decimal"
-                value={moneyInStr}
-                onChange={(e) => setMoneyInStr(e.target.value)}
-                placeholder="0.00"
-                className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-semibold text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
-            >
-              {submitting ? 'Saving...' : 'Save'}
-            </button>
+      {/* Clean Monthly Table + Collapsible Month Editor */}
+      <section className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-3 sm:px-5">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Monthly Summary</h2>
+            <p className="text-[11px] text-zinc-400">Tap any month row to edit</p>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setShowActuals((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-700"
-            >
-              <span>Edit actual spendings</span>
-              {showActuals ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-
+          <div className="flex items-center gap-2">
             {savedMsg && (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                 <Check className="h-3.5 w-3.5" />
                 {savedMsg}
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => setShowEditor((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-stone-50 hover:text-zinc-900"
+            >
+              {showEditor ? (
+                <>
+                  <X className="h-3.5 w-3.5" />
+                  <span>Close</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Edit Month</span>
+                </>
+              )}
+            </button>
           </div>
+        </div>
 
-          {showActuals && (
-            <div className="grid grid-cols-1 gap-3 border-t border-stone-100 pt-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-500">
-                  Actual Individual
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={actIndStr}
-                  onChange={(e) => setActIndStr(e.target.value)}
-                  placeholder="Optional"
-                  className="font-mono-num min-h-[40px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-500">
-                  Actual Shared
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={actShaStr}
-                  onChange={(e) => setActShaStr(e.target.value)}
-                  placeholder="Optional"
-                  className="font-mono-num min-h-[40px] w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none sm:min-h-0 sm:text-xs"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActIndStr(String(state.currentCycle.totalIndividual));
-                    setActShaStr(String(state.currentCycle.totalShared));
-                  }}
-                  className="w-full rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-stone-200/70"
+        {showEditor && (
+          <form onSubmit={handleSave} className="space-y-3 border-b border-stone-100 bg-stone-50/70 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label className="mb-1 block text-xs font-medium text-zinc-500">Month</label>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-medium text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
                 >
-                  Use cycle ({formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
-                  {formatMoney(state.currentCycle.totalShared, true)})
-                </button>
+                  {state.overallMonths.map((m) => (
+                    <option key={m.monthKey} value={m.monthKey}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              <div className="flex-1">
+                <label className="mb-1 block text-xs font-medium text-zinc-500">Money In ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={moneyInStr}
+                  onChange={(e) => setMoneyInStr(e.target.value)}
+                  placeholder="0.00"
+                  className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-semibold text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+              >
+                {submitting ? 'Saving...' : 'Save'}
+              </button>
             </div>
-          )}
-        </form>
-      </section>
 
-      {/* Spending & Cashflow Analytics */}
-      <OverallCharts state={state} />
+            <button
+              type="button"
+              onClick={() => setShowActuals((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-800"
+            >
+              <span>Edit actual spendings</span>
+              {showActuals ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
 
-      {/* Clean Monthly Table */}
-      <section className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-2xs">
+            {showActuals && (
+              <div className="grid grid-cols-1 gap-3 border-t border-stone-200/70 pt-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                    Actual Individual
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={actIndStr}
+                    onChange={(e) => setActIndStr(e.target.value)}
+                    placeholder="Optional"
+                    className="font-mono-num min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                    Actual Shared
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={actShaStr}
+                    onChange={(e) => setActShaStr(e.target.value)}
+                    placeholder="Optional"
+                    className="font-mono-num min-h-[40px] w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-base text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-xs"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActIndStr(String(state.currentCycle.totalIndividual));
+                      setActShaStr(String(state.currentCycle.totalShared));
+                    }}
+                    className="w-full rounded-xl bg-stone-200/70 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-stone-200"
+                  >
+                    Use cycle ({formatMoney(state.currentCycle.totalIndividual, true)} /{' '}
+                    {formatMoney(state.currentCycle.totalShared, true)})
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-stone-100 text-[11px] font-medium text-zinc-400">
@@ -185,9 +208,12 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
               {[...state.overallMonths].reverse().map((m) => (
                 <tr
                   key={m.monthKey}
-                  onClick={() => setSelectedMonth(m.monthKey)}
+                  onClick={() => {
+                    setSelectedMonth(m.monthKey);
+                    setShowEditor(true);
+                  }}
                   className={`cursor-pointer transition hover:bg-stone-50/80 ${
-                    m.monthKey === selectedMonth ? 'bg-stone-50' : ''
+                    m.monthKey === selectedMonth && showEditor ? 'bg-stone-50' : ''
                   }`}
                 >
                   <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-4 py-3 font-medium text-zinc-900">

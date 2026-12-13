@@ -442,7 +442,7 @@ export function OverallCharts({ state }: OverallChartsProps) {
             <div>
               <h3 className="text-sm font-semibold text-zinc-900">Spending by Category</h3>
               <p className="text-[11px] text-zinc-400">
-                Ranked highest to lowest
+                Ranked highest to lowest · tap to inspect
               </p>
             </div>
 
@@ -498,6 +498,7 @@ export function OverallCharts({ state }: OverallChartsProps) {
                         strokeDashoffset={-s.offset}
                         opacity={isDimmed ? 0.35 : 1}
                         className="cursor-pointer transition-all duration-150"
+                        onClick={() => setHoveredCat((prev) => (prev === s.cat ? null : s.cat))}
                         onMouseEnter={() => setHoveredCat(s.cat)}
                         onMouseLeave={() => setHoveredCat(null)}
                       />
@@ -529,6 +530,7 @@ export function OverallCharts({ state }: OverallChartsProps) {
                   return (
                     <div
                       key={s.cat}
+                      onClick={() => setHoveredCat((prev) => (prev === s.cat ? null : s.cat))}
                       onMouseEnter={() => setHoveredCat(s.cat)}
                       onMouseLeave={() => setHoveredCat(null)}
                       className={`cursor-pointer rounded-lg px-2 py-1 transition ${

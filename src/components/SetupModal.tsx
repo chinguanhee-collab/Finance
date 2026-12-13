@@ -13,10 +13,12 @@ interface SetupModalProps {
 }
 
 export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
+  const isAlreadyLive = config.mode === 'live' && Boolean(config.scriptUrl.trim());
   const [scriptUrl, setScriptUrl] = useState(config.scriptUrl);
   const [secret, setSecret] = useState(config.secret);
   const [sheetUrl, setSheetUrl] = useState(config.sheetUrl || '');
   const [googlePlacesApiKey, setGooglePlacesApiKey] = useState(config.googlePlacesApiKey || '');
+  const [showGuide, setShowGuide] = useState(!isAlreadyLive);
   const [copied, setCopied] = useState(false);
   const [testing, setTesting] = useState(false);
   const [pingResult, setPingResult] = useState<PingResult | null>(null);
@@ -109,78 +111,119 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
         </div>
 
         <div className="space-y-5 p-6 text-xs text-zinc-700">
-          {/* Step 1 */}
-          <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-semibold text-zinc-900">
-                1. Open your Finance Sheet &amp; add the Apps Script bridge
+          {isAlreadyLive && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+              <div className="flex items-center gap-2 font-semibold text-emerald-900">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>Connected to Google Sheets</span>
               </div>
-              <a
-                href={sheetUrl.trim() || DEFAULT_SHEETS_HOME_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
-              >
-                Open Google Sheets <ExternalLink className="h-3 w-3" />
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      Copied Code.gs!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Code.gs
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide((v) => !v)}
+                  className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                >
+                  {showGuide ? 'Hide setup guide' : 'Show setup guide'}
+                </button>
+              </div>
             </div>
-            <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-600">
-              <li>
-                In Google Sheets, click <strong>Extensions → Apps Script</strong>.
-              </li>
-              <li>
-                Replace everything in <code className="font-mono-num">Code.gs</code> with the
-                script below, and set <code className="font-mono-num">API_SECRET</code> at line 19
-                to a PIN you choose.
-              </li>
-            </ol>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    Copied Code.gs!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Code.gs
-                  </>
-                )}
-              </button>
-              <span className="text-[11px] text-zinc-500">
-                Also saved at <code className="font-mono-num">apps-script/Code.gs</code>
-              </span>
-            </div>
-          </div>
+          )}
 
-          {/* Step 2 */}
-          <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-            <div className="font-semibold text-zinc-900">2. Deploy as Web App</div>
-            <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-600">
-              <li>
-                Click <strong>Deploy → New deployment</strong> → select type{' '}
-                <strong>Web app</strong>.
-              </li>
-              <li>
-                Set <strong>Execute as</strong>: <code className="font-mono-num">Me</code>, and{' '}
-                <strong>Who has access</strong>: <code className="font-mono-num">Anyone</code>{' '}
-                (protected by your secret PIN).
-              </li>
-              <li>
-                Click <strong>Deploy</strong>, authorize spreadsheet access, and copy the{' '}
-                <strong>Web app URL</strong> (<code className="font-mono-num break-all">https://script.google.com/macros/s/.../exec</code>).
-              </li>
-            </ol>
-          </div>
+          {showGuide && (
+            <>
+              {/* Step 1 */}
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-zinc-900">
+                    1. Open your Finance Sheet &amp; add the Apps Script bridge
+                  </div>
+                  <a
+                    href={sheetUrl.trim() || DEFAULT_SHEETS_HOME_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+                  >
+                    Open Google Sheets <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-600">
+                  <li>
+                    In Google Sheets, click <strong>Extensions → Apps Script</strong>.
+                  </li>
+                  <li>
+                    Replace everything in <code className="font-mono-num">Code.gs</code> with the
+                    script below, and set <code className="font-mono-num">API_SECRET</code> at line 22
+                    to a PIN you choose.
+                  </li>
+                </ol>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        Copied Code.gs!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy Code.gs
+                      </>
+                    )}
+                  </button>
+                  <span className="text-[11px] text-zinc-500">
+                    Also saved at <code className="font-mono-num">apps-script/Code.gs</code>
+                  </span>
+                </div>
+              </div>
+
+              {/* Step 2 */}
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+                <div className="font-semibold text-zinc-900">2. Deploy as Web App</div>
+                <ol className="mt-2 list-inside list-decimal space-y-1 text-zinc-600">
+                  <li>
+                    Click <strong>Deploy → New deployment</strong> → select type{' '}
+                    <strong>Web app</strong>.
+                  </li>
+                  <li>
+                    Set <strong>Execute as</strong>: <code className="font-mono-num">Me</code>, and{' '}
+                    <strong>Who has access</strong>: <code className="font-mono-num">Anyone</code>{' '}
+                    (protected by your secret PIN).
+                  </li>
+                  <li>
+                    Click <strong>Deploy</strong>, authorize spreadsheet access, and copy the{' '}
+                    <strong>Web app URL</strong> (<code className="font-mono-num break-all">https://script.google.com/macros/s/.../exec</code>).
+                  </li>
+                </ol>
+              </div>
+            </>
+          )}
 
           {/* Step 3 */}
           <div className="space-y-3">
-            <div className="font-semibold text-zinc-900">3. Paste URL &amp; PIN, then test</div>
+            <div className="font-semibold text-zinc-900">
+              {isAlreadyLive ? 'Connection & Settings' : '3. Paste URL & PIN, then test'}
+            </div>
             <div>
               <label className="mb-1 block font-medium text-zinc-600">
                 Apps Script Web App URL

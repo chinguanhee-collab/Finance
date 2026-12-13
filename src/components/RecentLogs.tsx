@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpDown, Check, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, Check, Pencil, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { formatMoney, formatSheetDate, getCategoryMeta } from '../lib/constants';
 import { CATEGORIES, type SheetState, type SpendingEntry, type UpdateEntryPayload } from '../types';
 
@@ -10,6 +10,7 @@ interface RecentLogsProps {
   sorting?: boolean;
   onViewAll?: () => void;
   onSortByDate?: () => Promise<void>;
+  onRepeatEntry?: (entry: SpendingEntry) => void;
   onUpdateEntry: (payload: UpdateEntryPayload) => Promise<void>;
   onDeleteLastEntry: (row: number) => Promise<void>;
 }
@@ -21,11 +22,13 @@ export function RecentLogs({
   sorting = false,
   onViewAll,
   onSortByDate,
+  onRepeatEntry,
   onUpdateEntry,
   onDeleteLastEntry,
 }: RecentLogsProps) {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<string>('ALL');
+  const [expandedRow, setExpandedRow] = useState<number | null>(null);
   const [editing, setEditing] = useState<SpendingEntry | null>(null);
   const [editDate, setEditDate] = useState('');
   const [editCat, setEditCat] = useState('');
@@ -50,6 +53,7 @@ export function RecentLogs({
 
   const startEdit = (entry: SpendingEntry) => {
     setEditing(entry);
+    setExpandedRow(null);
     setEditDate(entry.date);
     setEditCat(entry.category);
     setEditItem(entry.item);
@@ -141,6 +145,7 @@ export function RecentLogs({
           {filtered.map((entry) => {
             const meta = getCategoryMeta(entry.category);
             const isEditingThis = editing?.row === entry.row;
+            const isExpanded = expandedRow === entry.row;
             const isBusy = busyRow === entry.row;
 
             if (isEditingThis) {
@@ -227,32 +232,43 @@ export function RecentLogs({
             return (
               <div
                 key={entry.row}
-                className="group flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-stone-50/60 sm:px-5"
+                className={`transition ${isExpanded ? 'bg-stone-50/80' : 'hover:bg-stone-50/60'}`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium text-zinc-900">
-                    {entry.item || <span className="italic text-zinc-400">(no description)</span>}
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-                    <span className="font-mono-num">{formatSheetDate(entry.date)}</span>
-                    <span>·</span>
-                    <span>{meta.short}</span>
-                    {!isPreview && (
-                      <>
-                        <span>·</span>
-                        <span className="font-mono-num">Row {entry.row}</span>
-                      </>
-                    )}
-                    {entry.isCycleStart && (
-                      <span className="rounded-full bg-indigo-50 px-1.5 py-0.2 text-[10px] font-medium text-indigo-700">
-                        New cycle
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteRow(null);
+                    setExpandedRow((prev) => (prev === entry.row ? null : entry.row));
+                  }}
+                  aria-expanded={isExpanded}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-zinc-900">
+                      {entry.item || <span className="italic text-zinc-400">(no description)</span>}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                      <span className="font-mono-num">{formatSheetDate(entry.date)}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className={`h-1.5 w-1.5 rounded-full ${meta.dotColor}`} />
+                        <span>{meta.short}</span>
                       </span>
-                    )}
+                      {!isPreview && (
+                        <>
+                          <span>·</span>
+                          <span className="font-mono-num">Row {entry.row}</span>
+                        </>
+                      )}
+                      {entry.isCycleStart && (
+                        <span className="rounded-full bg-indigo-50 px-1.5 py-0.2 text-[10px] font-medium text-indigo-700">
+                          New cycle
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-3">
-                  <div className="text-right">
+                  <div className="shrink-0 text-right">
                     <div className="flex items-center justify-end gap-1.5">
                       {entry.individual !== null && entry.individual > 0 && (
                         <span className="font-mono-num text-sm font-semibold text-zinc-900">
@@ -266,16 +282,33 @@ export function RecentLogs({
                       )}
                     </div>
                   </div>
+                </button>
 
-                  <div className="flex items-center gap-0.5">
+                {isExpanded && (
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-stone-100/80 px-4 py-2 sm:px-5">
+                    {onRepeatEntry && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpandedRow(null);
+                          onRepeatEntry(entry);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 ring-1 ring-stone-200 transition hover:bg-stone-100 hover:text-zinc-900"
+                      >
+                        <RotateCw className="h-3 w-3 text-emerald-600" />
+                        <span>Log again</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => startEdit(entry)}
                       title={`Edit Row ${entry.row}`}
                       aria-label={`Edit Row ${entry.row}`}
-                      className="rounded-lg p-2 text-zinc-400 transition sm:p-1.5 sm:text-zinc-300 sm:group-hover:text-zinc-500 hover:bg-stone-200/70 hover:text-zinc-900"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 ring-1 ring-stone-200 transition hover:bg-stone-100 hover:text-zinc-900"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-3 w-3" />
+                      <span>Edit</span>
                     </button>
 
                     {confirmDeleteRow === entry.row ? (
@@ -286,17 +319,18 @@ export function RecentLogs({
                           onClick={() => {
                             onDeleteLastEntry(entry.row);
                             setConfirmDeleteRow(null);
+                            setExpandedRow(null);
                           }}
-                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                         >
-                          Delete
+                          Confirm Delete
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteRow(null)}
-                          className="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-700"
+                          className="rounded-lg px-2 py-1.5 text-xs text-zinc-500 hover:bg-stone-200/70"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          Cancel
                         </button>
                       </div>
                     ) : (
@@ -305,13 +339,14 @@ export function RecentLogs({
                         onClick={() => setConfirmDeleteRow(entry.row)}
                         title={`Delete Row ${entry.row}`}
                         aria-label={`Delete Row ${entry.row}`}
-                        className="rounded-lg p-2 text-zinc-400 transition sm:p-1.5 sm:text-zinc-300 sm:group-hover:text-zinc-500 hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 ring-1 ring-rose-200/80 transition hover:bg-rose-50"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3 w-3" />
+                        <span>Delete</span>
                       </button>
                     )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
