@@ -18,10 +18,131 @@ import {
 } from './demoStore';
 
 const CONFIG_STORAGE_KEY = 'finance_logger_config_v1';
+const LAST_PERSON_STORAGE_KEY = 'finance_logger_last_person_v1';
+const LAST_PERSON_COOKIE = 'finance_logger_person';
+
+function parsePersonValue(raw: string | null | undefined): Person | null {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase();
+  if (clean === 'yz') return 'yz';
+  if (clean === 'gh') return 'gh';
+  return null;
+}
+
+function readPersonCookie(): Person | null {
+  try {
+    if (typeof document === 'undefined' || !document.cookie) return null;
+    const prefix = `${LAST_PERSON_COOKIE}=`;
+    for (const part of document.cookie.split(';')) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return parsePersonValue(decodeURIComponent(trimmed.slice(prefix.length)));
+      }
+    }
+  } catch {
+    // ignore cookie errors
+  }
+  return null;
+}
+
+function writePersonCookie(person: Person): void {
+  try {
+    if (typeof document === 'undefined') return;
+    document.cookie = `${LAST_PERSON_COOKIE}=${encodeURIComponent(person)}; max-age=31536000; path=/; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+}
+
+function readPersonFromUrl(): Person | null {
+  try {
+    if (typeof window === 'undefined' || !window.location) return null;
+    const searchParams = new URLSearchParams(window.location.search || '');
+    const fromParam = parsePersonValue(searchParams.get('person'));
+    if (fromParam) return fromParam;
+    const fromHash = parsePersonValue((window.location.hash || '').replace(/^#/, ''));
+    if (fromHash) return fromHash;
+  } catch {
+    // ignore location errors
+  }
+  return null;
+}
+
+/**
+ * Resolves the last-used profile (`gh` or `yz`) across URL param/hash, dedicated
+ * localStorage key, main config storage, and fallback cookie.
+ */
+export function loadLastPerson(): Person {
+  const fromUrl = readPersonFromUrl();
+  if (fromUrl) return fromUrl;
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const direct = parsePersonValue(localStorage.getItem(LAST_PERSON_STORAGE_KEY));
+      if (direct) return direct;
+
+      const rawCfg = localStorage.getItem(CONFIG_STORAGE_KEY);
+      if (rawCfg) {
+        const parsed = JSON.parse(rawCfg) as Partial<ConnectionConfig>;
+        const fromCfg = parsePersonValue(parsed.defaultPerson);
+        if (fromCfg) return fromCfg;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return readPersonCookie() ?? 'gh';
+}
+
+/**
+ * Persists the active profile (`gh` or `yz`) across localStorage, cookie, main config,
+ * and a clean `#gh` / `#yz` URL hash so reloads & Home Screen launches always reopen it.
+ */
+export function saveLastPerson(person: Person): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LAST_PERSON_STORAGE_KEY, person);
+      const rawCfg = localStorage.getItem(CONFIG_STORAGE_KEY);
+      if (rawCfg) {
+        const parsed = JSON.parse(rawCfg) as Partial<ConnectionConfig>;
+        if (parsed.defaultPerson !== person) {
+          localStorage.setItem(
+            CONFIG_STORAGE_KEY,
+            JSON.stringify({ ...parsed, defaultPerson: person })
+          );
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  writePersonCookie(person);
+
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      window.location &&
+      window.history &&
+      typeof window.history.replaceState === 'function'
+    ) {
+      const targetHash = `#${person}`;
+      if (window.location.hash !== targetHash) {
+        const nextUrl = `${window.location.pathname || '/'}${window.location.search || ''}${targetHash}`;
+        window.history.replaceState(null, '', nextUrl);
+      }
+    }
+  } catch {
+    // ignore history errors
+  }
+}
 
 export function loadConfig(): ConnectionConfig {
+  const resolvedPerson = loadLastPerson();
   try {
-    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CONFIG_STORAGE_KEY) : null;
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ConnectionConfig>;
       return {
@@ -30,7 +151,7 @@ export function loadConfig(): ConnectionConfig {
         secret: parsed.secret || '',
         sheetUrl: parsed.sheetUrl || '',
         googlePlacesApiKey: parsed.googlePlacesApiKey || '',
-        defaultPerson: parsed.defaultPerson === 'yz' ? 'yz' : 'gh',
+        defaultPerson: resolvedPerson,
       };
     }
   } catch {
@@ -42,16 +163,19 @@ export function loadConfig(): ConnectionConfig {
     secret: '',
     sheetUrl: '',
     googlePlacesApiKey: '',
-    defaultPerson: 'gh',
+    defaultPerson: resolvedPerson,
   };
 }
 
 export function saveConfig(config: ConnectionConfig): void {
   try {
-    localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+    }
   } catch {
     // ignore storage errors
   }
+  saveLastPerson(config.defaultPerson);
 }
 
 const REQUEST_TIMEOUT_MS = 20000;

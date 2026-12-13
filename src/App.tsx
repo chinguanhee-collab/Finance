@@ -16,8 +16,10 @@ import {
   deleteLastEntry,
   fetchSheetState,
   loadConfig,
+  loadLastPerson,
   logSpending,
   saveConfig,
+  saveLastPerson,
   sortCurrentCycle,
   updateEntry,
   updateOverall,
@@ -42,9 +44,21 @@ interface ToastState {
 type ActiveTab = 'log' | 'history' | 'overall';
 
 export function App() {
-  const [config, setConfig] = useState<ConnectionConfig>(() => loadConfig());
-  const [person, setPerson] = useState<Person>(() => loadConfig().defaultPerson);
-  const [state, setState] = useState<SheetState>(() => getDemoState(loadConfig().defaultPerson));
+  const [initialState] = useState(() => {
+    const initialPerson = loadLastPerson();
+    const initialConfig: ConnectionConfig = {
+      ...loadConfig(),
+      defaultPerson: initialPerson,
+    };
+    return {
+      initialPerson,
+      initialConfig,
+      initialSheetState: getDemoState(initialPerson),
+    };
+  });
+  const [config, setConfig] = useState<ConnectionConfig>(initialState.initialConfig);
+  const [person, setPerson] = useState<Person>(initialState.initialPerson);
+  const [state, setState] = useState<SheetState>(initialState.initialSheetState);
   const [activeTab, setActiveTab] = useState<ActiveTab>('log');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -64,6 +78,11 @@ export function App() {
   const bootStartedAtRef = useRef<number>(Date.now());
   const bootFinishedRef = useRef<boolean>(false);
   const saveDismissTimerRef = useRef<number | null>(null);
+  const refreshReqIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    saveLastPerson(person);
+  }, [person]);
 
   const dismissBootSplash = useCallback(() => {
     if (bootFinishedRef.current) return;
@@ -114,15 +133,22 @@ export function App() {
 
   const refresh = useCallback(
     async (targetPerson = person, targetConfig = config) => {
+      const reqId = ++refreshReqIdRef.current;
       setLoading(true);
       setErrorBanner(null);
       try {
         const nextState = await fetchSheetState(targetConfig, targetPerson);
-        setState(nextState);
+        if (reqId === refreshReqIdRef.current) {
+          setState(nextState);
+        }
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Failed to load sheet state.');
+        if (reqId === refreshReqIdRef.current) {
+          setErrorBanner(err instanceof Error ? err.message : 'Failed to load sheet state.');
+        }
       } finally {
-        setLoading(false);
+        if (reqId === refreshReqIdRef.current) {
+          setLoading(false);
+        }
         dismissBootSplash();
       }
     },
@@ -134,6 +160,7 @@ export function App() {
   }, [person, config, refresh]);
 
   const handleChangePerson = (nextPerson: Person) => {
+    saveLastPerson(nextPerson);
     setPerson(nextPerson);
     const nextCfg = { ...config, defaultPerson: nextPerson };
     setConfig(nextCfg);
@@ -142,8 +169,9 @@ export function App() {
   };
 
   const handleSaveConfig = (nextConfig: ConnectionConfig) => {
-    setConfig(nextConfig);
-    saveConfig(nextConfig);
+    const merged: ConnectionConfig = { ...nextConfig, defaultPerson: person };
+    setConfig(merged);
+    saveConfig(merged);
     setToast(null);
   };
 
@@ -493,6 +521,7 @@ export function App() {
         visible={bootVisible}
         exiting={bootExiting}
         isLive={config.mode === 'live' && Boolean(config.scriptUrl.trim())}
+        person={person}
       />
       <AddSpendingOverlay state={saveOverlay} />
     </div>

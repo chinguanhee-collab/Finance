@@ -35,12 +35,23 @@ export function AppLaunchSplash({
   visible,
   exiting,
   isLive,
+  person,
 }: {
   visible: boolean;
   exiting: boolean;
   isLive: boolean;
+  person?: 'gh' | 'yz';
 }) {
   if (!visible) return null;
+
+  const label = person ? person.toUpperCase() : null;
+  const statusText = isLive
+    ? label
+      ? `Syncing ${label}'s Google Sheet...`
+      : 'Syncing your Google Sheet...'
+    : label
+      ? `Loading ${label}...`
+      : 'Loading Finance...';
 
   return (
     <div
@@ -60,9 +71,7 @@ export function AppLaunchSplash({
         <span className="fl-eq-2 block h-5 w-1.5 rounded-full bg-[#34D399]" />
         <span className="fl-eq-3 block h-4 w-1.5 rounded-full bg-[#34D399]" />
       </div>
-      <div className="mt-2.5 text-xs font-medium text-emerald-100/80">
-        {isLive ? 'Syncing your Google Sheet...' : 'Loading Finance...'}
-      </div>
+      <div className="mt-2.5 text-xs font-medium text-emerald-100/80">{statusText}</div>
     </div>
   );
 }
