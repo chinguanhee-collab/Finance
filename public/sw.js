@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finance-logger-v12';
+const CACHE_NAME = 'finance-logger-v13';
 const APP_SHELL = [
   './',
   './index.html',

@@ -601,4 +601,36 @@ assert.doesNotThrow(() => {
   sandbox.onEdit({ range: { getSheet: () => ovGh, getRow: () => 21, getColumn: () => 2 } });
 });
 
-console.log('ALL 15 SHEET BRIDGE LOGIC TESTS PASSED!');
+// 16. Test Row-2 edge case on an empty Spendings sheet: deleting Row 2 clears G2:H2, and logging Row 2 writes cleanly
+spYz._data.clear();
+spYz._data.set(1, new Map([[1, { v: 'Date', f: '', nf: '' }]]));
+const row2First = sandbox.handleLogSpending_({
+  person: 'yz',
+  date: '2026-12-14',
+  category: 'Food & Beverage',
+  item: 'First Row2 Entry',
+  individual: 12.5,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(row2First.writtenRow, 2);
+assert.equal(spYz._data.get(2).get(7).v, 12.5);
+
+sandbox.handleDeleteLastEntry_({ person: 'yz', row: 2 });
+assert.equal(sandbox.findLastFilledSpendingRow_(spYz), 1);
+assert.equal(spYz._data.get(2).get(7).v, '', 'G2 must be cleared after deleting only entry at Row 2');
+assert.equal(spYz._data.get(2).get(8).v, '', 'H2 must be cleared after deleting only entry at Row 2');
+
+const row2Second = sandbox.handleLogSpending_({
+  person: 'yz',
+  date: '2026-12-14',
+  category: 'Food & Beverage',
+  item: 'Fresh Row2 Entry',
+  individual: 7.5,
+  shared: null,
+  startNewCycle: false,
+});
+assert.equal(row2Second.writtenRow, 2);
+assert.equal(spYz._data.get(2).get(7).v, 7.5, 'G2 must update cleanly to 7.5 even if prior state existed');
+
+console.log('ALL 16 SHEET BRIDGE LOGIC TESTS PASSED!');

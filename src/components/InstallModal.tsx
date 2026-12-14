@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Download, MoreVertical, PlusSquare, Share, Smartphone, X } from 'lucide-react';
 
 interface InstallModalProps {
@@ -11,6 +12,14 @@ export function InstallModal({
   onPromptInstall,
   onClose,
 }: InstallModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const isIos = /iPad|iPhone|iPod/.test(ua);
   const isIosNonSafari = isIos && /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
@@ -21,6 +30,9 @@ export function InstallModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="install-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-xs"
     >
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-2xl">

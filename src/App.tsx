@@ -77,6 +77,8 @@ export function App() {
 
   const bootStartedAtRef = useRef<number>(Date.now());
   const bootFinishedRef = useRef<boolean>(false);
+  const bootFadeTimerRef = useRef<number | null>(null);
+  const bootHideTimerRef = useRef<number | null>(null);
   const saveDismissTimerRef = useRef<number | null>(null);
   const refreshReqIdRef = useRef<number>(0);
 
@@ -89,9 +91,9 @@ export function App() {
     bootFinishedRef.current = true;
     const elapsed = Date.now() - bootStartedAtRef.current;
     const remaining = Math.max(0, 700 - elapsed);
-    window.setTimeout(() => {
+    bootFadeTimerRef.current = window.setTimeout(() => {
       setBootExiting(true);
-      window.setTimeout(() => {
+      bootHideTimerRef.current = window.setTimeout(() => {
         setBootVisible(false);
       }, 300);
     }, remaining);
@@ -101,11 +103,19 @@ export function App() {
     const fallbackTimer = window.setTimeout(() => {
       dismissBootSplash();
     }, 6000);
-    return () => window.clearTimeout(fallbackTimer);
+    return () => {
+      window.clearTimeout(fallbackTimer);
+    };
   }, [dismissBootSplash]);
 
   useEffect(() => {
     return () => {
+      if (bootFadeTimerRef.current !== null) {
+        window.clearTimeout(bootFadeTimerRef.current);
+      }
+      if (bootHideTimerRef.current !== null) {
+        window.clearTimeout(bootHideTimerRef.current);
+      }
       if (saveDismissTimerRef.current !== null) {
         window.clearTimeout(saveDismissTimerRef.current);
       }
@@ -162,6 +172,7 @@ export function App() {
   const handleChangePerson = (nextPerson: Person) => {
     saveLastPerson(nextPerson);
     setPerson(nextPerson);
+    setPrefill(null);
     const nextCfg = { ...config, defaultPerson: nextPerson };
     setConfig(nextCfg);
     saveConfig(nextCfg);
@@ -221,15 +232,17 @@ export function App() {
     }
   };
 
-  const handleUpdateEntry = async (payload: UpdateEntryPayload) => {
+  const handleUpdateEntry = async (payload: UpdateEntryPayload): Promise<boolean> => {
     setBusyRow(payload.row);
     setErrorBanner(null);
     try {
       const nextState = await updateEntry(config, payload);
       setState(nextState);
       setToast({ message: `Updated Row ${payload.row}` });
+      return true;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to update row.');
+      return false;
     } finally {
       setBusyRow(null);
     }
@@ -249,14 +262,16 @@ export function App() {
     }
   };
 
-  const handleUpdateOverall = async (payload: UpdateOverallPayload) => {
+  const handleUpdateOverall = async (payload: UpdateOverallPayload): Promise<boolean> => {
     setSubmitting(true);
     setErrorBanner(null);
     try {
       const nextState = await updateOverall(config, payload);
       setState(nextState);
+      return true;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to update Overall sheet.');
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -395,8 +410,10 @@ export function App() {
               <QuickLogForm
                 state={state}
                 submitting={submitting}
+                switchingProfile={state.person !== person}
                 googlePlacesApiKey={config.googlePlacesApiKey}
                 prefill={prefill}
+                onPrefillConsumed={() => setPrefill(null)}
                 onSubmit={handleLogSpending}
                 onLogMoneyIn={handleLogMoneyIn}
               />
@@ -498,8 +515,13 @@ export function App() {
             {toast.undoRow && (
               <button
                 type="button"
-                onClick={() => handleDeleteLastEntry(toast.undoRow!)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 font-semibold text-white hover:bg-white/25"
+                disabled={busyRow !== null}
+                onClick={() => {
+                  const rowToUndo = toast.undoRow!;
+                  setToast(null);
+                  void handleDeleteLastEntry(rowToUndo);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 font-semibold text-white hover:bg-white/25 disabled:opacity-50"
               >
                 <RotateCcw className="h-3 w-3" />
                 Undo

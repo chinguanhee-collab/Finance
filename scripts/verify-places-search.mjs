@@ -139,4 +139,47 @@ const rankedLotOne = rankAndDedupePlaces(
 );
 assert.equal(rankedLotOne[0].name, "Lot One Shoppers' Mall");
 
-console.log('ALL 6 PLACES SEARCH TESTS PASSED!');
+// 7. Filter out residential/ATM/parking infra hits when real POI exists
+const rankedInfraFiltered = rankAndDedupePlaces(
+  [
+    {
+      id: 'atm-1',
+      name: 'POSB ATM',
+      subtitle: 'Yishun, Singapore',
+      lat: 1.429,
+      lng: 103.835,
+      mapsUrl: '',
+      source: 'nearby',
+      osmClass: 'amenity',
+      osmType: 'atm',
+    },
+    {
+      id: 'res-1',
+      name: 'Northpoint Drive',
+      subtitle: 'Yishun, Singapore',
+      lat: 1.428,
+      lng: 103.836,
+      mapsUrl: '',
+      source: 'nearby',
+      osmClass: 'place',
+      osmType: 'residential',
+    },
+    {
+      id: 'mall-real',
+      name: 'Northpoint City',
+      subtitle: '930 Yishun Avenue 2',
+      lat: 1.4282,
+      lng: 103.8358,
+      mapsUrl: '',
+      source: 'nearby',
+      osmClass: 'shop',
+      osmType: 'mall',
+    },
+  ],
+  'northpoint',
+  userCoords
+);
+assert.equal(rankedInfraFiltered.length, 1);
+assert.equal(rankedInfraFiltered[0].name, 'Northpoint City');
+
+console.log('ALL 7 PLACES SEARCH TESTS PASSED!');

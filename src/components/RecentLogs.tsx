@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpDown, Check, Pencil, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { evaluateAmountExpression } from '../lib/amountMath';
 import { formatMoney, formatSheetDate, getCategoryMeta } from '../lib/constants';
 import { CATEGORIES, type SheetState, type SpendingEntry, type UpdateEntryPayload } from '../types';
 
@@ -11,7 +12,7 @@ interface RecentLogsProps {
   onViewAll?: () => void;
   onSortByDate?: () => Promise<void>;
   onRepeatEntry?: (entry: SpendingEntry) => void;
-  onUpdateEntry: (payload: UpdateEntryPayload) => Promise<void>;
+  onUpdateEntry: (payload: UpdateEntryPayload) => Promise<boolean>;
   onDeleteLastEntry: (row: number) => Promise<void>;
 }
 
@@ -35,6 +36,7 @@ export function RecentLogs({
   const [editItem, setEditItem] = useState('');
   const [editInd, setEditInd] = useState('');
   const [editSha, setEditSha] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [confirmDeleteRow, setConfirmDeleteRow] = useState<number | null>(null);
 
   const isPreview = typeof limit === 'number';
@@ -54,6 +56,7 @@ export function RecentLogs({
   const startEdit = (entry: SpendingEntry) => {
     setEditing(entry);
     setExpandedRow(null);
+    setEditError(null);
     setEditDate(entry.date);
     setEditCat(entry.category);
     setEditItem(entry.item);
@@ -64,18 +67,45 @@ export function RecentLogs({
 
   const saveEdit = async () => {
     if (!editing) return;
-    const ind = editInd.trim() ? parseFloat(editInd) : null;
-    const sha = editSha.trim() ? parseFloat(editSha) : null;
-    await onUpdateEntry({
+    setEditError(null);
+
+    if (!editDate.trim()) {
+      setEditError('Pick a date.');
+      return;
+    }
+    const cleanItem = editItem.trim();
+    if (!cleanItem) {
+      setEditError('Enter an item or place.');
+      return;
+    }
+
+    const indEval = evaluateAmountExpression(editInd);
+    const shaEval = evaluateAmountExpression(editSha);
+    if (indEval.error || shaEval.error) {
+      setEditError('Check the amount math expression.');
+      return;
+    }
+
+    const validInd = indEval.value !== null && indEval.value > 0 ? indEval.value : null;
+    const validSha = shaEval.value !== null && shaEval.value > 0 ? shaEval.value : null;
+    if (!validInd && !validSha) {
+      setEditError('Enter a positive Individual or Shared amount.');
+      return;
+    }
+
+    const saved = await onUpdateEntry({
       person: state.person,
       row: editing.row,
       date: editDate,
       category: editCat,
-      item: editItem.trim(),
-      individual: ind && !Number.isNaN(ind) && ind > 0 ? ind : null,
-      shared: sha && !Number.isNaN(sha) && sha > 0 ? sha : null,
+      item: cleanItem,
+      individual: validInd,
+      shared: validSha,
     });
-    setEditing(null);
+    if (saved) {
+      setEditing(null);
+      setEditError(null);
+    }
   };
 
   return (
@@ -183,30 +213,44 @@ export function RecentLogs({
                   <input
                     type="text"
                     value={editItem}
-                    onChange={(e) => setEditItem(e.target.value)}
+                    onChange={(e) => {
+                      setEditItem(e.target.value);
+                      if (editError) setEditError(null);
+                    }}
                     placeholder="Item or place"
                     className="min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <input
-                      type="number"
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       value={editInd}
-                      onChange={(e) => setEditInd(e.target.value)}
+                      onChange={(e) => {
+                        setEditInd(e.target.value);
+                        if (editError) setEditError(null);
+                      }}
                       placeholder="Individual $"
                       className="font-mono-num min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                     />
                     <input
-                      type="number"
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       value={editSha}
-                      onChange={(e) => setEditSha(e.target.value)}
+                      onChange={(e) => {
+                        setEditSha(e.target.value);
+                        if (editError) setEditError(null);
+                      }}
                       placeholder="Shared $"
                       className="font-mono-num min-h-[40px] w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-base sm:min-h-0 sm:text-xs"
                     />
                   </div>
+                  {editError && (
+                    <div className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700">
+                      {editError}
+                    </div>
+                  )}
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"

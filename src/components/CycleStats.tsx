@@ -1,4 +1,4 @@
-import { formatMoney, getCategoryMeta, getCurrentMonthKey } from '../lib/constants';
+import { formatMoney, getCategoryMeta, getCurrentMonthKey, getPayCycleKey } from '../lib/constants';
 import type { SheetState } from '../types';
 
 interface CycleStatsProps {
@@ -9,8 +9,12 @@ interface CycleStatsProps {
 export function CycleStats({ state, variant = 'compact' }: CycleStatsProps) {
   const { currentCycle, overallMonths } = state;
   const currentMonthKey = getCurrentMonthKey();
+  const cycleMonthKey = getPayCycleKey(currentCycle.startDate);
 
   const budgetMonth =
+    (cycleMonthKey
+      ? overallMonths.find((m) => m.monthKey === cycleMonthKey && m.moneyIn !== null)
+      : undefined) ??
     overallMonths.find((m) => m.monthKey === currentMonthKey && m.moneyIn !== null) ??
     [...overallMonths].reverse().find((m) => m.moneyIn !== null);
 

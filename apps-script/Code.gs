@@ -501,7 +501,7 @@ function buildState_(person) {
   }
 
   // Parse Overall (gh) / Overall (yz)
-  const ovMaxRows = Math.min(ovSheet.getMaxRows(), 60);
+  const ovMaxRows = Math.min(ovSheet.getMaxRows(), 100);
   const ovValues = ovSheet.getRange(2, 1, ovMaxRows - 1, 16).getValues();
   const now = new Date();
   const cutoffDate = new Date(now.getFullYear(), now.getMonth() + 2, 1);
@@ -838,10 +838,10 @@ function handleLogSpending_(body) {
     } else if (lastFilledRow < 2) {
       sheet.getRange(2, 1, 1, 5).setValues([rowValues]);
       sheet.getRange(2, 1).setNumberFormat('dd/mm/yyyy');
-      if (!sheet.getRange(2, 7).getFormula() && sheet.getRange(2, 7).getValue() === '') {
+      if (!isRunningSumFormula_(sheet.getRange(2, 7).getFormula(), 'G', 2)) {
         sheet.getRange(2, 7).setValue(indVal !== null && indVal > 0 ? indVal : 0);
       }
-      if (!sheet.getRange(2, 8).getFormula() && sheet.getRange(2, 8).getValue() === '') {
+      if (!isRunningSumFormula_(sheet.getRange(2, 8).getFormula(), 'H', 2)) {
         sheet.getRange(2, 8).setValue(shaVal !== null && shaVal > 0 ? shaVal : 0);
       }
       writtenRow = 2;
@@ -1129,6 +1129,8 @@ function handleDeleteLastEntry_(body) {
       if (row > 2) {
         sheet.getRange(row, 7).setFormula('=SUM(G' + (row - 1) + ',D' + row + ')');
         sheet.getRange(row, 8).setFormula('=SUM(H' + (row - 1) + ',E' + row + ')');
+      } else {
+        sheet.getRange(2, 7, 1, 2).clearContent();
       }
     } else {
       // Mid-sheet delete: shift A{row+1}:E{lastFilledRow} up by 1 row and preserve cycle resets

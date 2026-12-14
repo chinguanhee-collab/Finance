@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Copy, ExternalLink, Plug, X } from 'lucide-react';
 import { APPS_SCRIPT_CODE } from '../lib/appsScriptSource';
 import { pingConnection } from '../lib/api';
@@ -23,6 +23,14 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
   const [testing, setTesting] = useState(false);
   const [pingResult, setPingResult] = useState<PingResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleCopyCode = async () => {
     try {
@@ -84,6 +92,9 @@ export function SetupModal({ config, onSave, onClose }: SetupModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="setup-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/45 p-4 backdrop-blur-xs"
     >
       <div className="max-h-[90dvh] w-full max-w-2xl overflow-x-hidden overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-2xl">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
 import { formatMoney, getCurrentMonthKey } from '../lib/constants';
 import { OverallCharts } from './OverallCharts';
@@ -7,7 +7,7 @@ import type { SheetState, UpdateOverallPayload } from '../types';
 interface OverallPanelProps {
   state: SheetState;
   submitting: boolean;
-  onUpdateOverall: (payload: UpdateOverallPayload) => Promise<void>;
+  onUpdateOverall: (payload: UpdateOverallPayload) => Promise<boolean>;
 }
 
 export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPanelProps) {
@@ -18,6 +18,16 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
   const [showEditor, setShowEditor] = useState(false);
   const [showActuals, setShowActuals] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const current =
@@ -30,6 +40,7 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
       setMoneyInStr(current.moneyIn !== null ? String(current.moneyIn) : '');
       setActIndStr(current.actualIndividual !== null ? String(current.actualIndividual) : '');
       setActShaStr(current.actualShared !== null ? String(current.actualShared) : '');
+      setFormError(null);
     }
   }, [state.person, state.overallMonths, selectedMonth]);
 
@@ -38,20 +49,51 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavedMsg(null);
-    const parseOpt = (s: string) => {
-      if (!s.trim()) return undefined;
-      const n = parseFloat(s);
-      return Number.isNaN(n) ? undefined : n;
+    setFormError(null);
+
+    const parseOpt = (s: string, label: string): { valid: boolean; val?: number } => {
+      const trimmed = s.trim();
+      if (!trimmed) return { valid: true, val: undefined };
+      const n = Number(trimmed);
+      if (!Number.isFinite(n) || n < 0) {
+        setFormError(`${label} must be 0 or greater.`);
+        return { valid: false };
+      }
+      return { valid: true, val: n };
     };
-    await onUpdateOverall({
+
+    const parsedIn = parseOpt(moneyInStr, 'Money In');
+    if (!parsedIn.valid) return;
+    const parsedInd = showActuals ? parseOpt(actIndStr, 'Actual Individual') : { valid: true, val: undefined };
+    if (!parsedInd.valid) return;
+    const parsedSha = showActuals ? parseOpt(actShaStr, 'Actual Shared') : { valid: true, val: undefined };
+    if (!parsedSha.valid) return;
+
+    if (
+      parsedIn.val === undefined &&
+      parsedInd.val === undefined &&
+      parsedSha.val === undefined
+    ) {
+      setFormError('Enter Money In or an actual spending amount to save.');
+      return;
+    }
+
+    const ok = await onUpdateOverall({
       person: state.person,
       monthKey: selectedMonth,
-      moneyIn: parseOpt(moneyInStr),
-      actualIndividual: showActuals ? parseOpt(actIndStr) : undefined,
-      actualShared: showActuals ? parseOpt(actShaStr) : undefined,
+      moneyIn: parsedIn.val,
+      actualIndividual: parsedInd.val,
+      actualShared: parsedSha.val,
     });
-    setSavedMsg(`Saved ${activeMonthObj?.label ?? selectedMonth}`);
-    setTimeout(() => setSavedMsg(null), 3000);
+    if (ok) {
+      setSavedMsg(`Saved ${activeMonthObj?.label ?? selectedMonth}`);
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+      savedTimerRef.current = window.setTimeout(() => {
+        setSavedMsg(null);
+      }, 3000);
+    }
   };
 
   return (
@@ -116,9 +158,13 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
                 <input
                   type="number"
                   step="0.01"
+                  min="0"
                   inputMode="decimal"
                   value={moneyInStr}
-                  onChange={(e) => setMoneyInStr(e.target.value)}
+                  onChange={(e) => {
+                    setMoneyInStr(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="0.00"
                   className="font-mono-num min-h-[42px] w-full rounded-xl border border-stone-200/90 bg-white px-3 py-2 text-base font-semibold text-zinc-900 focus:border-zinc-900 focus:outline-none sm:min-h-0 sm:text-sm"
                 />
@@ -132,6 +178,12 @@ export function OverallPanel({ state, submitting, onUpdateOverall }: OverallPane
                 {submitting ? 'Saving...' : 'Save'}
               </button>
             </div>
+
+            {formError && (
+              <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                {formError}
+              </div>
+            )}
 
             <button
               type="button"

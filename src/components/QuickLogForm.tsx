@@ -57,8 +57,10 @@ export interface PrefillSpendingEntry {
 interface QuickLogFormProps {
   state: SheetState;
   submitting: boolean;
+  switchingProfile?: boolean;
   googlePlacesApiKey?: string;
   prefill?: PrefillSpendingEntry | null;
+  onPrefillConsumed?: () => void;
   onSubmit: (payload: LogSpendingPayload) => Promise<void>;
   onLogMoneyIn: (payload: LogMoneyInPayload) => Promise<void>;
 }
@@ -68,8 +70,10 @@ type FormMode = SpendingMode | 'money_in';
 export function QuickLogForm({
   state,
   submitting,
+  switchingProfile = false,
   googlePlacesApiKey,
   prefill,
+  onPrefillConsumed,
   onSubmit,
   onLogMoneyIn,
 }: QuickLogFormProps) {
@@ -109,17 +113,46 @@ export function QuickLogForm({
 
   const amountRef = useRef<HTMLInputElement>(null);
   const itemInputRef = useRef<HTMLInputElement>(null);
+  const blurTimerRef = useRef<number | null>(null);
+  const lastAutoDateRef = useRef<string>(getLocalIsoDate(0));
 
   useEffect(() => {
     setLearnedItems(loadLearnedItems(state.person));
   }, [state.person]);
 
   useEffect(() => {
+    setPlacesProvider(googlePlacesApiKey?.trim() ? 'google' : 'nearby');
+  }, [googlePlacesApiKey]);
+
+  useEffect(() => {
+    const syncDateIfMidnightPassed = () => {
+      if (document.visibilityState === 'hidden') return;
+      const today = getLocalIsoDate(0);
+      if (today !== lastAutoDateRef.current) {
+        const prevAuto = lastAutoDateRef.current;
+        lastAutoDateRef.current = today;
+        setDate((prev) => (prev === prevAuto ? today : prev));
+      }
+    };
+    window.addEventListener('focus', syncDateIfMidnightPassed);
+    document.addEventListener('visibilitychange', syncDateIfMidnightPassed);
+    return () => {
+      window.removeEventListener('focus', syncDateIfMidnightPassed);
+      document.removeEventListener('visibilitychange', syncDateIfMidnightPassed);
+      if (blurTimerRef.current !== null) {
+        window.clearTimeout(blurTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!prefill) return;
     setFormError(null);
     setItem(prefill.item);
     setCategory(prefill.category);
-    setDate(getLocalIsoDate(0));
+    const today = getLocalIsoDate(0);
+    lastAutoDateRef.current = today;
+    setDate(today);
     setShowSuggestions(false);
     setStartNewCycle(false);
     if (prefill.individual !== null && prefill.individual > 0 && prefill.shared !== null && prefill.shared > 0) {
@@ -135,10 +168,13 @@ export function QuickLogForm({
       setIndividualStr(prefill.individual !== null ? String(prefill.individual) : '');
       setSharedStr('');
     }
-    window.setTimeout(() => {
-      amountRef.current?.focus();
-    }, 60);
-  }, [prefill]);
+    onPrefillConsumed?.();
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
+      window.setTimeout(() => {
+        amountRef.current?.focus();
+      }, 60);
+    }
+  }, [prefill, onPrefillConsumed]);
 
   useEffect(() => {
     const unclosed = state.overallMonths.find(
@@ -314,6 +350,10 @@ export function QuickLogForm({
   };
 
   const triggerAtPlaceSearch = () => {
+    if (blurTimerRef.current !== null) {
+      window.clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
     setFormError(null);
     const nextValue = item.includes('@')
       ? item
@@ -378,6 +418,7 @@ export function QuickLogForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || switchingProfile) return;
     setFormError(null);
 
     if (mode === 'money_in') {
@@ -408,7 +449,9 @@ export function QuickLogForm({
           monthLabel: selectedMoneyInMonth.label,
         });
         setMoneyInStr('');
-        amountRef.current?.focus();
+        if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
+          amountRef.current?.focus();
+        }
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'Failed to log Money In.');
       }
@@ -481,7 +524,9 @@ export function QuickLogForm({
       setStartNewCycle(false);
       setShowCycleOptions(false);
       setShowSuggestions(false);
-      amountRef.current?.focus();
+      if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) {
+        amountRef.current?.focus();
+      }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to log spending.');
     }
@@ -679,14 +724,16 @@ export function QuickLogForm({
             <div className="space-y-2">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || switchingProfile}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting
-                  ? 'Saving...'
-                  : moneyInAction === 'add'
-                    ? 'Add Money In'
-                    : 'Save Money In'}
+                {switchingProfile
+                  ? 'Switching profile...'
+                  : submitting
+                    ? 'Saving...'
+                    : moneyInAction === 'add'
+                      ? 'Add Money In'
+                      : 'Save Money In'}
               </button>
               <p className="font-mono-num text-center text-[11px] text-zinc-400">
                 {selectedMoneyInMonth
@@ -748,15 +795,12 @@ export function QuickLogForm({
                       aria-label="Individual amount"
                       value={individualStr}
                       onChange={(e) => setIndividualStr(e.target.value)}
-                      className="font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-28 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-zinc-900/15 focus:outline-none"
+                      className={`font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-20 pl-9 font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-zinc-900/15 focus:outline-none ${
+                        individualStr.length > 7 ? 'text-xl' : 'text-3xl'
+                      }`}
                     />
                     {individualStr.trim() && (
                       <div className="absolute inset-y-0 right-2.5 flex items-center gap-1">
-                        {indEval.isExpression && !indEval.error && indEval.value !== null && (
-                          <span className="font-mono-num rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                            =${indEval.value.toFixed(2)}
-                          </span>
-                        )}
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
@@ -780,6 +824,13 @@ export function QuickLogForm({
                       </div>
                     )}
                   </div>
+                  {indEval.isExpression && !indEval.error && indEval.value !== null && (
+                    <div className="mt-1 flex justify-end">
+                      <span className="font-mono-num rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        = ${indEval.value.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -807,15 +858,12 @@ export function QuickLogForm({
                       aria-label="Shared amount"
                       value={sharedStr}
                       onChange={(e) => setSharedStr(e.target.value)}
-                      className="font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-28 pl-9 text-3xl font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                      className={`font-mono-num w-full rounded-xl bg-stone-100/75 py-3.5 pr-20 pl-9 font-semibold tracking-tight text-zinc-900 transition placeholder:text-zinc-300 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none ${
+                        sharedStr.length > 7 ? 'text-xl' : 'text-3xl'
+                      }`}
                     />
                     {sharedStr.trim() && (
                       <div className="absolute inset-y-0 right-2.5 flex items-center gap-1">
-                        {shaEval.isExpression && !shaEval.error && shaEval.value !== null && (
-                          <span className="font-mono-num rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                            =${shaEval.value.toFixed(2)}
-                          </span>
-                        )}
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
@@ -839,6 +887,13 @@ export function QuickLogForm({
                       </div>
                     )}
                   </div>
+                  {shaEval.isExpression && !shaEval.error && shaEval.value !== null && (
+                    <div className="mt-1 flex justify-end">
+                      <span className="font-mono-num rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        = ${shaEval.value.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -853,10 +908,28 @@ export function QuickLogForm({
                   autoComplete="off"
                   aria-label="Item or place"
                   value={item}
-                  onFocus={() => setShowSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                  onFocus={() => {
+                    if (blurTimerRef.current !== null) {
+                      window.clearTimeout(blurTimerRef.current);
+                      blurTimerRef.current = null;
+                    }
+                    setShowSuggestions(true);
+                  }}
+                  onBlur={() => {
+                    if (blurTimerRef.current !== null) {
+                      window.clearTimeout(blurTimerRef.current);
+                    }
+                    blurTimerRef.current = window.setTimeout(() => {
+                      setShowSuggestions(false);
+                      blurTimerRef.current = null;
+                    }, 150);
+                  }}
                   onKeyDown={handleItemKeyDown}
                   onChange={(e) => {
+                    if (blurTimerRef.current !== null) {
+                      window.clearTimeout(blurTimerRef.current);
+                      blurTimerRef.current = null;
+                    }
                     setItem(e.target.value);
                     setShowSuggestions(true);
                   }}
@@ -1179,14 +1252,16 @@ export function QuickLogForm({
             <div className="space-y-2">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || switchingProfile}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting
-                  ? 'Saving...'
-                  : startNewCycle || isAutoReset
-                    ? 'Start New Cycle & Add'
-                    : 'Add Spending'}
+                {switchingProfile
+                  ? 'Switching profile...'
+                  : submitting
+                    ? 'Saving...'
+                    : startNewCycle || isAutoReset
+                      ? 'Start New Cycle & Add'
+                      : 'Add Spending'}
               </button>
               <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-zinc-400">
                 <span className="font-mono-num">

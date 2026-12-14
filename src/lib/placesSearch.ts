@@ -265,7 +265,11 @@ export function rankAndDedupePlaces(
       };
     });
 
-  const nonHighway = withDistances.filter((c) => c.osmClass !== 'highway');
+  const nonHighway = withDistances.filter((c) => {
+    const cls = (c.osmClass || '').toLowerCase();
+    const typ = (c.osmType || '').toLowerCase();
+    return cls !== 'highway' && !ROAD_OR_INFRA_TYPES.has(cls) && !ROAD_OR_INFRA_TYPES.has(typ);
+  });
   const pool = nonHighway.length > 0 ? nonHighway : withDistances;
 
   const deduped: PlaceCandidate[] = [];
@@ -363,6 +367,7 @@ interface NominatimSearchItem {
   display_name?: string;
   lat?: string;
   lon?: string;
+  category?: string;
   class?: string;
   type?: string;
   address?: NominatimAddress;
@@ -574,7 +579,7 @@ async function searchOsmNearby(opts: {
             opts.coords
           ),
           source: 'nearby',
-          osmClass: item.class,
+          osmClass: item.category || item.class,
           osmType: item.type,
         });
       }
