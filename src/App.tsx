@@ -5,6 +5,8 @@ import { Header } from './components/Header';
 import {
   AddSpendingOverlay,
   AppLaunchSplash,
+  ProfileSwitchOverlay,
+  type ProfileSwitchState,
   type SaveOverlayState,
 } from './components/LoadingOverlays';
 import { OverallPanel } from './components/OverallPanel';
@@ -71,6 +73,7 @@ export function App() {
   const [bootVisible, setBootVisible] = useState(true);
   const [bootExiting, setBootExiting] = useState(false);
   const [saveOverlay, setSaveOverlay] = useState<SaveOverlayState | null>(null);
+  const [profileSwitch, setProfileSwitch] = useState<ProfileSwitchState | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
@@ -80,7 +83,45 @@ export function App() {
   const bootFadeTimerRef = useRef<number | null>(null);
   const bootHideTimerRef = useRef<number | null>(null);
   const saveDismissTimerRef = useRef<number | null>(null);
+  const switchStartedAtRef = useRef<number>(0);
+  const switchDelayTimerRef = useRef<number | null>(null);
+  const switchHideTimerRef = useRef<number | null>(null);
+  const switchFallbackTimerRef = useRef<number | null>(null);
   const refreshReqIdRef = useRef<number>(0);
+
+  const clearSwitchTimers = useCallback(() => {
+    if (switchDelayTimerRef.current !== null) {
+      window.clearTimeout(switchDelayTimerRef.current);
+      switchDelayTimerRef.current = null;
+    }
+    if (switchHideTimerRef.current !== null) {
+      window.clearTimeout(switchHideTimerRef.current);
+      switchHideTimerRef.current = null;
+    }
+    if (switchFallbackTimerRef.current !== null) {
+      window.clearTimeout(switchFallbackTimerRef.current);
+      switchFallbackTimerRef.current = null;
+    }
+  }, []);
+
+  const finishProfileSwitch = useCallback(() => {
+    if (switchStartedAtRef.current === 0) return;
+    const elapsed = Date.now() - switchStartedAtRef.current;
+    switchStartedAtRef.current = 0;
+    const remaining = Math.max(0, 520 - elapsed);
+    if (switchFallbackTimerRef.current !== null) {
+      window.clearTimeout(switchFallbackTimerRef.current);
+      switchFallbackTimerRef.current = null;
+    }
+    switchDelayTimerRef.current = window.setTimeout(() => {
+      switchDelayTimerRef.current = null;
+      setProfileSwitch((prev) => (prev ? { ...prev, exiting: true } : null));
+      switchHideTimerRef.current = window.setTimeout(() => {
+        switchHideTimerRef.current = null;
+        setProfileSwitch(null);
+      }, 220);
+    }, remaining);
+  }, []);
 
   useEffect(() => {
     saveLastPerson(person);
@@ -119,8 +160,9 @@ export function App() {
       if (saveDismissTimerRef.current !== null) {
         window.clearTimeout(saveDismissTimerRef.current);
       }
+      clearSwitchTimers();
     };
-  }, []);
+  }, [clearSwitchTimers]);
 
   useEffect(() => {
     if (!toast) return;
@@ -158,11 +200,12 @@ export function App() {
       } finally {
         if (reqId === refreshReqIdRef.current) {
           setLoading(false);
+          finishProfileSwitch();
         }
         dismissBootSplash();
       }
     },
-    [person, config, dismissBootSplash]
+    [person, config, dismissBootSplash, finishProfileSwitch]
   );
 
   useEffect(() => {
@@ -170,6 +213,15 @@ export function App() {
   }, [person, config, refresh]);
 
   const handleChangePerson = (nextPerson: Person) => {
+    if (nextPerson === person) return;
+    clearSwitchTimers();
+    switchStartedAtRef.current = Date.now();
+    setProfileSwitch({ from: person, to: nextPerson, exiting: false });
+    switchFallbackTimerRef.current = window.setTimeout(() => {
+      switchStartedAtRef.current = 0;
+      setProfileSwitch(null);
+    }, 8000);
+
     saveLastPerson(nextPerson);
     setPerson(nextPerson);
     setPrefill(null);
@@ -551,6 +603,10 @@ export function App() {
         exiting={bootExiting}
         isLive={config.mode === 'live' && Boolean(config.scriptUrl.trim())}
         person={person}
+      />
+      <ProfileSwitchOverlay
+        state={profileSwitch}
+        isLive={config.mode === 'live' && Boolean(config.scriptUrl.trim())}
       />
       <AddSpendingOverlay state={saveOverlay} />
     </div>

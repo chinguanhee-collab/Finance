@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 
 export interface SaveOverlayState {
   phase: 'saving' | 'done';
@@ -7,6 +7,12 @@ export interface SaveOverlayState {
   savedRow?: number | null;
   sortedByDate?: boolean;
   isMoneyIn?: boolean;
+}
+
+export interface ProfileSwitchState {
+  from: 'gh' | 'yz';
+  to: 'gh' | 'yz';
+  exiting: boolean;
 }
 
 /**
@@ -128,6 +134,61 @@ export function AddSpendingOverlay({ state }: { state: SaveOverlayState | null }
             <div className="mt-0.5 truncate text-xs font-medium text-zinc-500">{subtitle}</div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Dark Emerald transition overlay shown when switching between GH and YZ profiles.
+ */
+export function ProfileSwitchOverlay({
+  state,
+  isLive,
+}: {
+  state: ProfileSwitchState | null;
+  isLive: boolean;
+}) {
+  if (!state) return null;
+
+  const fromLabel = state.from.toUpperCase();
+  const toLabel = state.to.toUpperCase();
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={`Switching profile to ${toLabel}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#064E3B]/30 p-4 backdrop-blur-[2px] transition-opacity duration-200 ${
+        state.exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
+      }`}
+    >
+      <div className="fl-spring-pop w-full max-w-[260px] rounded-3xl bg-[#064E3B] px-6 py-5 text-center text-white shadow-2xl ring-1 ring-white/15">
+        <div className="flex items-center justify-center gap-2.5">
+          <span className="flex h-10 w-12 items-center justify-center rounded-xl bg-white/10 text-xs font-bold tracking-wider text-emerald-100/75">
+            {fromLabel}
+          </span>
+          <ArrowRight className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+          <span
+            key={toLabel}
+            className="fl-check-pop flex h-10 w-12 items-center justify-center rounded-xl bg-[#34D399] text-xs font-bold tracking-wider text-[#064E3B] shadow-sm"
+          >
+            {toLabel}
+          </span>
+        </div>
+
+        <div className="mt-3.5 flex h-4 items-end justify-center gap-1.5" aria-hidden="true">
+          <span className="fl-eq-1 block h-3.5 w-1.5 rounded-full bg-[#34D399]" />
+          <span className="fl-eq-2 block h-4 w-1.5 rounded-full bg-[#34D399]" />
+          <span className="fl-eq-3 block h-3.5 w-1.5 rounded-full bg-[#34D399]" />
+        </div>
+
+        <div className="mt-3 text-sm font-bold tracking-tight text-white">
+          Switching to {toLabel}
+        </div>
+        <div className="mt-0.5 text-xs font-medium text-emerald-100/80">
+          {isLive ? `Loading Spendings (${state.to})...` : `Opening ${toLabel}'s wallet...`}
+        </div>
       </div>
     </div>
   );
